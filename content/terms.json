@@ -1,0 +1,49 @@
+{
+  "title": "Terms of Use for the Photo Editor — Image editor terms",
+  "description": "Read the rules for editing images and the terms for paid subscriptions, cancellation and refunds.",
+  "h1": "Terms of Use",
+  "heroText": "These terms apply to the editor and paid batch subscriptions.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "rights",
+      "title": "Permission to edit",
+      "body": "Edit only images you own or have express permission to edit, including permission to remove the specific mark. You may not bypass access controls or unlawfully remove copyright management information; removing a mark gives you no rights in the image."
+    },
+    {
+      "id": "billing",
+      "title": "Subscriptions and cancellation",
+      "body": "Paid batch downloads require a current plan and are subject to the monthly allowance and per-batch limit on the [pricing page](/pricing/). Checkout shows the charge, applicable tax and renewal period before payment.",
+      "items": [
+        {
+          "title": "Renewal",
+          "body": "Your subscription renews at the selected monthly or yearly interval unless cancelled. Cancel in billing management before the next renewal to keep access through the current paid period without renewing."
+        }
+      ]
+    },
+    {
+      "id": "refunds",
+      "title": "Refund requests",
+      "body": "Cancellation does not automatically refund a charge already made. [Contact the site](/contact/) about a charge or refund request; any mandatory refund or other consumer remedy still applies."
+    },
+    {
+      "id": "results",
+      "title": "Results and access",
+      "body": "Check the output before publishing it; the editor does not warrant a flawless result. To the extent allowed by law, the site is not liable for indirect losses and may suspend access for misuse."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "Terms of Use",
+        "url": "https://site.example/terms/",
+        "author": {
+          "@type": "Organization",
+          "name": "watermark remover"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "title": "Contact the Photo Editor",
+  "description": "Write to the site about a repair result, a feature request, billing or privacy.",
+  "h1": "Contact",
+  "heroText": "Use this form to write to the site. Please leave out photos, passwords and card details.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "editing",
+      "title": "Editing and feature requests",
+      "body": "For a repair issue, tell us your browser, file type, what was behind the mark and what you expected to see. If you need a feature, describe the edit you were trying to finish."
+    },
+    {
+      "id": "billing-privacy",
+      "title": "Billing and privacy",
+      "body": "For an account question, include the account email and the charge date if relevant. For a [privacy request](/privacy/), say which records you want to access, correct or delete."
+    },
+    {
+      "id": "outside-scope",
+      "title": "Photo permissions",
+      "body": "We cannot grant permission to alter someone else's photo. See the [terms of use](/terms/) for what you can edit."
+    }
+  ]
+}
