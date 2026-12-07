@@ -17,6 +17,19 @@
 
 /** Every string the site's code uses, in the primary language. */
 const primary = {
+  email:"Reply email",message:"Message",sending:"Sending message…",send:"Send message",sent:"Message received. Thank you.",sendFailed:"Your message was not sent. Please try again later.",
+skip:"Skip to content", openEditor:"Open the photo editor",
+brush: "Brush size",
+choose: "Choose a photo",
+edge: "Leave some unmarked area around the repair.",
+invalid: "Choose a readable JPG or PNG photo.",
+mark: "Brush over the mark first",
+need: "Choose a photo first",
+preview: "Preview repair",
+reset: "Reset",
+save: "Save PNG",
+wait: "Repairing the marked area…",
+
   // toolStart: "Start",
   // toolErrorTooLarge: "This file is over {limit}. Trim it or pick a smaller one.",
 } satisfies Record<string, string>;
