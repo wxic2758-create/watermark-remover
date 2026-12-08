@@ -19,6 +19,10 @@
 const primary = {
   email:"Reply email",message:"Message",sending:"Sending message…",send:"Send message",sent:"Message received. Thank you.",sendFailed:"Your message was not sent. Please try again later.",
 skip:"Skip to content", openEditor:"Open the photo editor",
+batchTitle: "Working with several photos?",
+batchNote: "Batch ZIP export is coming soon. For now, choose photos to repair and save one at a time.",
+batchCurrent: "Current photo",
+batchNext: "Open next photo",
 brush: "Brush size",
 choose: "Choose a photo",
 edge: "Leave some unmarked area around the repair.",
