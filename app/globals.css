@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* This site's stylesheet. It is the site's own file: its engineer writes the
+   design system here (the :root values, the base styles, anything else).
+   The platform ships no values and no base styles. The block below only
+   names Tailwind utilities after CSS variables (bg-accent → var(--accent),
+   rounded-control → var(--radius-control), …) so the site's own markup has
+   class names to use; a variable the site does not define paints nothing. Rename, extend or delete it as the design needs. */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-foreground: var(--text);
+  --color-muted: var(--text-muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-secondary: var(--secondary);
+  --color-secondary-ink: var(--secondary-ink);
+  --color-secondary-soft: var(--secondary-soft);
+  --color-secondary-line: var(--secondary-line);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-ink: var(--warn-ink);
+  --color-bad-ink: var(--bad-ink);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad-soft: var(--bad-soft);
+  --color-ok-line: var(--ok-line);
+  --color-warn-line: var(--warn-line);
+  --color-bad-line: var(--bad-line);
+
+  --spacing-related: var(--space-related);
+  --spacing-group: var(--space-group);
+  --spacing-section: var(--space-section);
+
+  --text-display: var(--type-display);
+  --text-title: var(--type-title);
+  --text-heading: var(--type-heading);
+  --text-lead: var(--type-lead);
+
+  --radius-panel: var(--radius);
+  --radius-control: var(--radius-control);
+}
+.rail,main>div{width:min(1160px,calc(100% - 40px));margin-inline:auto}.bar,.bar nav,footer nav,.brand{display:flex;align-items:center;gap:20px}.bar{min-height:70px;justify-content:space-between}.brand{gap:8px;font-weight:750}.skip:not(:focus){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}a{color:inherit}nav a{padding-block:10px}h1{font-size:clamp(40px,5.6vw,80px);letter-spacing:-.055em;max-width:21ch;margin:32px 0 12px}.lead{font-size:clamp(17px,2vw,22px);margin:0 0 24px}#editor{display:grid;gap:12px}.picker{padding:clamp(24px,5vw,68px);display:grid;justify-items:center;gap:12px;border:2px dashed #92526c;border-radius:10px;background:#f9e8ef;font-weight:bold}.picker.dragging,.picker:hover{background:#f2d1df}.picker input{max-width:100%;font:inherit;font-size:15px}.picker input::file-selector-button,button{background:var(--accent);color:white;border:0;padding:12px 24px;border-radius:6px;font:inherit;font-weight:bold;cursor:pointer}.picker input::file-selector-button{background:var(--text)}button:hover,button:active{background:#58072a}button[aria-disabled=true]{background:#9e627b}canvas:not([hidden]){display:block;width:auto;max-width:100%;height:auto;max-height:34vh;touch-action:none;cursor:crosshair;margin:auto}.story{margin:clamp(40px,6vw,80px) 0}.story img{max-width:100%;height:auto}.story figure{margin:24px 0}.tableWrap{overflow:auto}table{width:100%;border-collapse:collapse;background:var(--surface)}th,td{padding:12px;text-align:left;border-bottom:1px solid var(--secondary)}footer{background:var(--text);color:white;padding:40px 0}footer .rail{display:flex;gap:32px;flex-wrap:wrap}footer nav{flex-wrap:wrap}.story h2{font-size:clamp(27px,3vw,44px)}details{padding:16px;background:var(--surface);margin:8px 0}summary{cursor:pointer}main{padding-bottom:48px}@media(max-width:500px){.bar nav{gap:12px}.brand{font-size:15px}.picker{padding:22px 10px}}
+.contactForm{max-width:72ch;padding:clamp(20px,3vw,40px);background:#e0efec;border-radius:12px;display:grid;gap:16px}.contactForm label{display:grid;gap:6px;font-weight:600}.contactForm input,.contactForm textarea{font:inherit;border:1px solid #526a67;padding:10px;border-radius:5px;background:white;color:#192f2c}.contactForm button{justify-self:start;padding:10px 24px;background:#17584e;color:white;border:0;border-radius:5px;cursor:pointer}.contactForm button:hover{background:#103e37}.contactForm p:empty{margin:0}
+.contents{display:flex;flex-wrap:wrap;gap:12px 24px;padding:24px;background:#ddece8}.contents a,.methodLink a{display:inline-block;padding-block:6px}.tableWrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px;line-height:1.5}th{background:#184c46;color:white}tr:nth-child(even){background:#e8f2ef}[data-route='/pricing/'] #plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}[data-route='/pricing/'] #plans h2{grid-column:1/-1}#plans>p:empty{display:none}#plans article{background:#dbeae6;padding:20px;border-radius:10px}[data-route='/terms/'] .story{max-width:75ch;margin-inline:auto}[data-route='/about/'] .story{display:grid;grid-template-columns:1fr 2fr;gap:24px}@media(max-width:700px){[data-route='/about/'] .story{display:block}}
+
+#editor{grid-template-columns:minmax(0,1fr)}#editor>* ,#editor input{min-width:0;max-width:100%;box-sizing:border-box}main p>a:only-child{display:inline-flex;align-items:center;min-height:32px}

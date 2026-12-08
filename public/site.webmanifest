@@ -1,0 +1,16 @@
+{
+  "name": "Convert Images to Google Forms",
+  "short_name": "Convert Images to Google",
+  "description": "Brush over a mark on a photo you have permission to edit, inspect the repair, and save a full-size PNG without uploading your image.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#f5a9c0",
+  "theme_color": "#f5a9c0",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    }
+  ]
+}

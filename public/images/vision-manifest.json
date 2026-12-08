@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06T18:49:26.581Z",
+  "assets": {
+    "/images/catalog-shoot.jpg": {
+      "path": "/images/catalog-shoot.jpg",
+      "width": 731,
+      "height": 1300,
+      "orientation": "portrait",
+      "dominantColors": [],
+      "contentDescription": "A photographer crouches with a camera to photograph products arranged on a white platform in a studio with a large softbox.",
+      "subjectTags": [
+        "photographer",
+        "camera",
+        "studio",
+        "softbox",
+        "product photography"
+      ],
+      "composition": "full-scene",
+      "textDensity": "some",
+      "qualityScore": 88,
+      "suitableRoles": [
+        "section-media",
+        "gallery-media"
+      ],
+      "usage": "page",
+      "annotator": "vlm",
+      "annotatedAt": "2026-12-06T18:49:26.581Z",
+      "sourceEtag": "b7257a96d17d4d252364c0f6f5a37f48"
+    },
+    "/images/fabric-weave.jpg": {
+      "path": "/images/fabric-weave.jpg",
+      "width": 1880,
+      "height": 1253,
+      "orientation": "landscape",
+      "dominantColors": [],
+      "contentDescription": "Macro view of thick woven fabric with cream, teal, and dark threads, with the foreground and edges softly out of focus.",
+      "subjectTags": [
+        "fabric",
+        "woven",
+        "threads",
+        "textile",
+        "macro"
+      ],
+      "composition": "texture",
+      "textDensity": "none",
+      "qualityScore": 88,
+      "suitableRoles": [
+        "atmospheric-background",
+        "decorative-texture"
+      ],
+      "usage": "page",
+      "annotator": "vlm",
+      "annotatedAt": "2026-12-06T18:49:26.581Z",
+      "sourceEtag": "15b6e5aea62065716289bc5242ea7d77"
+    },
+    "/images/plain-backdrop.jpg": {
+      "path": "/images/plain-backdrop.jpg",
+      "width": 867,
+      "height": 1300,
+      "orientation": "portrait",
+      "dominantColors": [],
+      "contentDescription": "Several unglazed ceramic vessels sit close together on a wooden surface, with a large vase in the foreground.",
+      "subjectTags": [
+        "ceramic",
+        "vases",
+        "pottery",
+        "clay",
+        "wood"
+      ],
+      "composition": "full-scene",
+      "textDensity": "none",
+      "qualityScore": 85,
+      "suitableRoles": [
+        "hero-subject",
+        "section-media",
+        "gallery-media"
+      ],
+      "usage": "page",
+      "annotator": "vlm",
+      "annotatedAt": "2026-12-06T18:49:26.581Z",
+      "sourceEtag": "40a7092c57ae0fa58247ccea05e4b38b"
+    },
+    "/images/product-sweep.png": {
+      "path": "/images/product-sweep.png",
+      "width": 1734,
+      "height": 1300,
+      "orientation": "landscape",
+      "dominantColors": [],
+      "contentDescription": "Two dark bottles, one with a pump and one with a wooden cap and ribbon, stand on a pale surface against a dark studio backdrop.",
+      "subjectTags": [
+        "bottles",
+        "product",
+        "studio",
+        "dark",
+        "ribbon"
+      ],
+      "composition": "full-scene",
+      "textDensity": "none",
+      "qualityScore": 90,
+      "suitableRoles": [
+        "hero-subject",
+        "section-media",
+        "gallery-media"
+      ],
+      "usage": "page",
+      "annotator": "vlm",
+      "annotatedAt": "2026-12-06T18:49:26.581Z",
+      "sourceEtag": "27cc288d36e722ba43daccf0565c7575"
+    }
+  },
+  "vision": {
+    "lastVlmSuccessAt": "2026-12-06T18:49:26.581Z"
+  }
+}

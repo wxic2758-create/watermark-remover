@@ -1,0 +1,38 @@
+{
+  "title": "About the Photo Repair Editor — How local image repair works",
+  "description": "Learn how the photo editor fills a marked area and who runs it.",
+  "h1": "About the Editor",
+  "heroText": "watermark remover is a photo editor for people refreshing catalog images they have permission to edit.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "method",
+      "title": "How repairs work",
+      "body": "Your browser reads a JPEG or PNG and uses the pixels next to your painted area to fill it. It returns a PNG at the photo's original oriented dimensions; see [how your files are handled](/privacy/)."
+    },
+    {
+      "id": "scope",
+      "title": "What it leaves out",
+      "body": "You decide which part of the photo to repair. The editor does not detect marks for you or create Google Forms."
+    },
+    {
+      "id": "operator",
+      "title": "Who runs it",
+      "body": "This is an independent site run by its owner. It is not affiliated with Google; [contact the site](/contact/) with questions about the editor."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "About the Editor",
+        "url": "https://site.example/about/",
+        "author": {
+          "@type": "Organization",
+          "name": "watermark remover"
+        }
+      }
+    ]
+  }
+}

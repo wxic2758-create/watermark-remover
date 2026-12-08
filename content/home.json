@@ -1,0 +1,148 @@
+{
+  "title": "Free Watermark Remover for Photos",
+  "description": "Use a free watermark remover to repair one photo at a time. Your image stays in your browser, and no account is needed.",
+  "h1": "Dewatermark、Watermark Remover for Photos",
+  "heroText": "This free watermark remover edits one photo at a time in your browser without uploading it or asking you to sign in. Use it only on images you own or have permission to edit, including permission to remove the mark.",
+  "ctas": [
+    {
+      "label": "Open a photo",
+      "href": "/#editor",
+      "primary": true
+    }
+  ],
+  "sections": [
+    {
+      "id": "workflow",
+      "title": "From photo to PNG",
+      "body": "Keep the source file unchanged so you can compare it with the export later.",
+      "steps": [
+        {
+          "title": "Open your file",
+          "body": "Choose a JPEG or PNG from your device. If the picture was taken sideways and has orientation information, judge the area to repair in the displayed orientation. See the [browser image decoding reference](https://developer.mozilla.org/en-US/docs/Web/API/WorkerGlobalScope/createImageBitmap)."
+        },
+        {
+          "title": "Mark and preview",
+          "body": "Paint a brush mask over the unwanted mark, including any faint outline. The preview shows how the area looks when filled using nearby pixels; inspect it before committing to the export."
+        },
+        {
+          "title": "Save the repair",
+          "body": "Save a full-size PNG at the original dimensions as oriented on screen. Open the downloaded file separately if you want to check the copy you will actually use."
+        }
+      ]
+    },
+    {
+      "id": "worked-example",
+      "title": "An old shop stamp",
+      "body": "Suppose you own a set of catalog photos with a retired shop stamp in the corner. Start with a photo where the stamp sits entirely on a plain backdrop.",
+      "steps": [
+        {
+          "title": "Check the corner",
+          "body": "Compare before and after at the size a buyer will see. Look for a remaining letter shape or a patch that seems unusually light or dark against the rest of the backdrop."
+        },
+        {
+          "title": "Check the product edge",
+          "body": "Look where the object meets the backdrop. A patch that seems fine on its own can still be distracting if the outline nearby no longer reads clearly."
+        },
+        {
+          "title": "Decide how to finish",
+          "body": "If several photos need the same repair settings, see [batch editing plans](/pricing/) for a single ZIP download after your plan is checked."
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "title": "Where repairs show",
+      "body": "Image inpainting estimates a fill rather than recovering the original pixels. The [inpainting reference](https://docs.opencv.org/4.x/df/d3d/tutorial_py_inpainting.html) explains why the surrounding area matters.",
+      "items": [
+        {
+          "title": "Pattern breaks",
+          "body": "On complex backgrounds like woven fabric or brickwork, look for repeated lines that stop abruptly or no longer line up across the edited area. See [how image repair works](/about/)."
+        },
+        {
+          "title": "Missing detail",
+          "body": "A broad stamp across a product label can cover lettering or a seam that nearby pixels cannot supply. If that detail is important to a buyer, use a clean source photo instead."
+        },
+        {
+          "title": "Device limits",
+          "body": "If your browser cannot open a file, try another copy. For information about what happens to images and masks during local processing, read the [privacy policy](/privacy/)."
+        }
+      ]
+    },
+    {
+      "id": "back-to-editor",
+      "title": "Ready to repair your photo?",
+      "body": "Start with the photo you want to keep."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Can I upload a link instead of opening a file?",
+      "answer": "No. Save a copy you have permission to edit to your device first."
+    },
+    {
+      "question": "Can I save the repaired photo as a JPEG?",
+      "answer": "No. Even if the original is a JPEG, the download is not saved in that format."
+    },
+    {
+      "question": "Does a batch apply the same mask to every photo?",
+      "answer": "No. Mark the area to repair on each photo so the edit follows where the stamp actually sits."
+    },
+    {
+      "question": "Can I repair two separate marks in the same photo?",
+      "answer": "Yes. Mark both areas before you preview the repair."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "watermark remover",
+        "url": "https://site.example/",
+        "applicationCategory": "MultimediaApplication",
+        "offers": {
+          "@type": "Offer",
+          "price": 0,
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can I upload a link instead of opening a file?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Save a copy you have permission to edit to your device first."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I save the repaired photo as a JPEG?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Even if the original is a JPEG, the download is not saved in that format."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does a batch apply the same mask to every photo?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Mark the area to repair on each photo so the edit follows where the stamp actually sits."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I repair two separate marks in the same photo?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Mark both areas before you preview the repair."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

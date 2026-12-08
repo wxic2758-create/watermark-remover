@@ -1,0 +1,14 @@
+{
+  "available": [
+    "/images/catalog-shoot.jpg",
+    "/images/fabric-weave.jpg",
+    "/images/plain-backdrop.jpg",
+    "/images/product-sweep.png",
+    "/images/vision-manifest.json",
+    "/images/entities/reuse-repair-settings-across-your-masked-photos.svg",
+    "/images/entities/download-repaired-photos-in-one-zip.svg",
+    "/images/entities/images-per-batch.svg",
+    "/images/entities/batch-images-per-month.svg"
+  ],
+  "missing": []
+}

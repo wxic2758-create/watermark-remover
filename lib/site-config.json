@@ -1,0 +1,926 @@
+{
+  "title": "Photo Watermark Remover",
+  "description": "Brush over a mark on a photo you have permission to edit, inspect the repair, and save a full-size PNG without uploading your image.",
+  "brandName": "watermark remover",
+  "domain": "convert-images-to-google-forms.shipsite-preview.dev",
+  "language": "en",
+  "locales": [],
+  "routes": [
+    {
+      "path": "/",
+      "contentKey": "home",
+      "title": "Free Watermark Remover for Photos",
+      "description": "Use a free watermark remover to repair one photo at a time. Your image stays in your browser, and no account is needed.",
+      "index": true,
+      "canonical": "/",
+      "navLabel": "Editor",
+      "role": "home",
+      "routeArchetype": "home_tool",
+      "indexPolicy": "index",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/",
+      "coverageMode": "direct_screen",
+      "representativeScreenId": null,
+      "designIrHash": "d172f85acfa645b30103f6c93fc5dbbccb9d503817f326e29b0742979a3e0578",
+      "requiredStates": [
+        "empty",
+        "selected_or_uploaded",
+        "processing",
+        "success",
+        "validation_error",
+        "runtime_error",
+        "reset"
+      ],
+      "requiredActions": [
+        "select_or_upload",
+        "preview_source",
+        "start_or_confirm_processing",
+        "preview_result",
+        "download",
+        "replace_or_reset"
+      ],
+      "copyContractRef": "copy:d2bdf3e0980a454cde8e64d725cb3a2f831eb7e1186c53ff4f74bd42f8d0c7ac",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-07"
+    },
+    {
+      "path": "/pricing/",
+      "contentKey": "pricing",
+      "title": "Watermark Remover Pricing for Batch Photo Repair",
+      "description": "Compare Free, Batch and Studio for photo repair, from one-off edits to regular catalog updates.",
+      "index": true,
+      "canonical": "/pricing/",
+      "navLabel": "Pricing",
+      "role": "pricing",
+      "routeArchetype": "pricing",
+      "indexPolicy": "index",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/pricing/",
+      "coverageMode": "direct_screen",
+      "representativeScreenId": null,
+      "designIrHash": "114e9c3839fe5970a5fc7df488e82694edf41915553e52b3e6d3a6112dcc89c9",
+      "requiredStates": [
+        "plans_ready",
+        "checkout_unavailable_or_removed"
+      ],
+      "requiredActions": [
+        "inspect_plan_limits",
+        "select_plan_or_contact"
+      ],
+      "copyContractRef": "copy:1deb5a34d7c42a1467fd991828067d4dccdc5f331087b25dc1fac23aa3bfa5ab",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-07"
+    },
+    {
+      "path": "/about/",
+      "contentKey": "about",
+      "title": "About the Photo Repair Editor — How local image repair works",
+      "description": "Learn how the photo editor fills a marked area and who runs it.",
+      "index": false,
+      "canonical": "/about/",
+      "navLabel": "About",
+      "role": "about",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/about/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "91b940d8b53ef698cd2544705240a0cdb32b2172144b1a63ddba96b437dd57bb",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:4f1d7b213979a5171d21dd7955ec25d451bc74bccdc13bc4e341c713fc05468c",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-07"
+    },
+    {
+      "path": "/privacy/",
+      "contentKey": "privacy",
+      "title": "Privacy Policy for the Photo Editor — Image editor privacy",
+      "description": "See what stays on your device and what information is used to run paid accounts and billing.",
+      "index": false,
+      "canonical": "/privacy/",
+      "navLabel": "Privacy",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/privacy/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "dec9686c271ff136bf7bd0af4112737c053749f616812ffd37355427daab1133",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:9499b1c25b28d0962277b407203d35bba5d380e8146fde68b6d2b89a4240e857",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-07"
+    },
+    {
+      "path": "/terms/",
+      "contentKey": "terms",
+      "title": "Terms of Use for the Photo Editor — Image editor terms",
+      "description": "Read the rules for editing images and the terms for paid subscriptions, cancellation and refunds.",
+      "index": false,
+      "canonical": "/terms/",
+      "navLabel": "Terms",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/terms/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "6d35e36697514ef2d266661b4e3bffdb5341e4e6809f518362354bbf7f22eb80",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:aef73ed57675ef4035bb193a9ada77b00f8647b7e9209d73fe314ec860b19184",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-07"
+    },
+    {
+      "path": "/contact/",
+      "contentKey": "contact",
+      "title": "Contact the Photo Editor",
+      "description": "Write to the site about a repair result, a feature request, billing or privacy.",
+      "index": false,
+      "canonical": "/contact/",
+      "navLabel": "Contact the Photo Editor",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/contact/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "6b8cd6fe102c73eaa45891ad4bddd7255995d35522832ed3b5414da2a8fc5544",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:d316c9dfc14031702ef91e6250138adb4cde0c2aa481d3db473f3b35ea9599b0",
+      "verdict": "not_applicable",
+      "publicExposure": true,
+      "lastModified": "2026-12-07"
+    }
+  ],
+  "nav": [
+    {
+      "label": "Editor",
+      "href": "/"
+    },
+    {
+      "label": "Pricing",
+      "href": "/pricing/"
+    }
+  ],
+  "navGroups": [],
+  "navMore": [],
+  "design": {
+    "background": "#f5a9c0",
+    "surface": "#fff9fb",
+    "text": "#301322",
+    "accent": "#84103f",
+    "font": "system-ui, sans-serif"
+  },
+  "visual": {
+    "sectionSequence": [],
+    "density": "comfortable",
+    "motion": "responsive",
+    "motionMotifs": [],
+    "typeScale": 1.42,
+    "headingWeight": 700,
+    "headingCase": "none",
+    "contentMeasure": 72,
+    "maxWidth": 1200,
+    "colors": {
+      "background": "#f5a9c0",
+      "surface": "#fff9fb",
+      "text": "#301322",
+      "accent": "#84103f",
+      "secondary": "#f2dbe3",
+      "gradient": {
+        "angle": 150,
+        "from": "#e797b1",
+        "to": "#d37b99"
+      },
+      "font": "'Public Sans', sans-serif",
+      "headingFont": "'Bricolage Grotesque', sans-serif"
+    },
+    "variantDefaults": {},
+    "aestheticDirection": "raspberry proof plane",
+    "customDialect": {
+      "space": {
+        "related": 0.9,
+        "group": 1,
+        "section": 1.2
+      },
+      "textureOpacity": 0
+    },
+    "firstScreenBrief": "",
+    "brandVoice": {
+      "headline": "Keep the edge, lose the stamp",
+      "lede": "Paint over an old mark and compare the repaired photo with your original before saving it."
+    },
+    "signatureObject": "",
+    "subjectInventory": []
+  },
+  "composition": {
+    "root": {
+      "type": "shell",
+      "children": [
+        {
+          "type": "nav"
+        },
+        {
+          "type": "stack",
+          "children": [
+            {
+              "type": "hero"
+            },
+            {
+              "type": "group",
+              "children": [
+                {
+                  "type": "tool",
+                  "variant": "Fixed crop, reveal only the next action",
+                  "capability": "single-repair"
+                },
+                {
+                  "type": "tool",
+                  "variant": "Same surface in paid batch use; never a second empty uploade",
+                  "capability": "batch-repair"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "steps",
+          "source": "workflow"
+        },
+        {
+          "type": "row",
+          "children": [
+            {
+              "type": "media",
+              "source": "worked-example",
+              "span": 5
+            },
+            {
+              "type": "steps",
+              "source": "worked-example",
+              "span": 7
+            }
+          ]
+        },
+        {
+          "type": "prose",
+          "source": "limits"
+        },
+        {
+          "type": "faq"
+        },
+        {
+          "type": "actions",
+          "source": "back-to-editor"
+        },
+        {
+          "type": "footer"
+        }
+      ]
+    }
+  },
+  "routeCompositions": {
+    "/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "hero"
+              },
+              {
+                "type": "group",
+                "children": [
+                  {
+                    "type": "tool",
+                    "variant": "Fixed crop, reveal only the next action",
+                    "capability": "single-repair"
+                  },
+                  {
+                    "type": "tool",
+                    "variant": "Same surface in paid batch use; never a second empty uploade",
+                    "capability": "batch-repair"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "steps",
+            "source": "workflow"
+          },
+          {
+            "type": "row",
+            "children": [
+              {
+                "type": "media",
+                "source": "worked-example",
+                "span": 5
+              },
+              {
+                "type": "steps",
+                "source": "worked-example",
+                "span": 7
+              }
+            ]
+          },
+          {
+            "type": "prose",
+            "source": "limits"
+          },
+          {
+            "type": "faq"
+          },
+          {
+            "type": "actions",
+            "source": "back-to-editor"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/pricing/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "cards",
+            "source": "plans"
+          },
+          {
+            "type": "table",
+            "source": "comparison",
+            "mobilePresentation": "cards"
+          },
+          {
+            "type": "faq"
+          },
+          {
+            "type": "prose",
+            "source": "trust"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/about/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "row",
+            "children": [
+              {
+                "type": "prose",
+                "source": "method",
+                "span": 7
+              },
+              {
+                "type": "media",
+                "source": "method",
+                "span": 5
+              }
+            ]
+          },
+          {
+            "type": "prose",
+            "source": "scope"
+          },
+          {
+            "type": "prose",
+            "source": "operator"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/contact/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose",
+            "source": "editing"
+          },
+          {
+            "type": "prose",
+            "source": "billing-privacy"
+          },
+          {
+            "type": "prose",
+            "source": "outside-scope"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/privacy/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose",
+            "source": "photos"
+          },
+          {
+            "type": "prose",
+            "source": "account"
+          },
+          {
+            "type": "prose",
+            "source": "service"
+          },
+          {
+            "type": "prose",
+            "source": "requests"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/terms/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose",
+            "source": "rights"
+          },
+          {
+            "type": "prose",
+            "source": "billing"
+          },
+          {
+            "type": "prose",
+            "source": "refunds"
+          },
+          {
+            "type": "prose",
+            "source": "results"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    }
+  },
+  "capabilities": [],
+  "toolSpecs": [
+    {
+      "id": "single-repair",
+      "title": "Repair a photo",
+      "jtbd": "Open a local JPEG or PNG, fill a user-painted mask using neighboring pixels, preview the repair, and save a PNG at the original oriented dimensions.",
+      "inputs": [
+        {
+          "id": "photo",
+          "kind": "file",
+          "label": "Open a photo",
+          "required": true,
+          "typical": {
+            "kind": "photo",
+            "profile": "12 MP catalog JPEG, 3–6 MB, with an obsolete shop stamp"
+          }
+        }
+      ],
+      "output": {
+        "label": "Save PNG",
+        "description": "Tap [data-paint] for a dab, using a one-pixel diameter on tiny images. Preserve all unmasked pixels; compare at identical crop and export losslessly."
+      },
+      "acceptance": [
+        {
+          "id": "repair-middle",
+          "given": {},
+          "expect": [],
+          "actions": [
+            {
+              "do": "click",
+              "target": "[data-paint]"
+            },
+            {
+              "do": "click",
+              "target": "Preview repair"
+            },
+            {
+              "do": "wait-for",
+              "target": "[data-repair]",
+              "attr": "data-state",
+              "value": "success",
+              "timeoutMs": 8000
+            },
+            {
+              "do": "assert-attr",
+              "target": "[data-result]",
+              "attr": "width",
+              "equals": "5"
+            },
+            {
+              "do": "assert-attr",
+              "target": "[data-result]",
+              "attr": "height",
+              "equals": "5"
+            },
+            {
+              "do": "download",
+              "target": "Save PNG",
+              "minBytes": 60,
+              "type": "png"
+            }
+          ],
+          "files": {
+            "photo": {
+              "name": "spot.png",
+              "mimeType": "image/png",
+              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg=="
+            }
+          }
+        }
+      ],
+      "execution": "client",
+      "privacy": "in-browser",
+      "privacyNote": "Decode, brush and encode locally. No filenames, pixels or masks reach the server."
+    },
+    {
+      "id": "batch-repair",
+      "title": "Repair a batch",
+      "jtbd": "Apply reusable repair settings to user-masked local JPEG or PNG files and, after checking the paid plan, download the repaired full-size PNGs in a single ZIP.",
+      "inputs": [
+        {
+          "id": "photos",
+          "kind": "file",
+          "label": "Open batch photos",
+          "required": true,
+          "multiple": true,
+          "typical": {
+            "kind": "photo",
+            "profile": "Several 3–6 MB JPEGs from one catalog shoot, with individual stamp positions"
+          }
+        }
+      ],
+      "output": {
+        "label": "Download ZIP",
+        "description": "QA uses an authenticated paid test session with two available images. Brush diameter persists across photos; strokes never do. Release only after atomic server authorization of the run's count."
+      },
+      "acceptance": [
+        {
+          "id": "two-corners",
+          "given": {},
+          "expect": [],
+          "actions": [
+            {
+              "do": "click",
+              "target": "[data-paint]"
+            },
+            {
+              "do": "click",
+              "target": "Next photo"
+            },
+            {
+              "do": "click",
+              "target": "[data-paint]"
+            },
+            {
+              "do": "click",
+              "target": "Preview batch"
+            },
+            {
+              "do": "wait-for",
+              "target": "[data-batch]",
+              "attr": "data-state",
+              "value": "success",
+              "timeoutMs": 8000
+            },
+            {
+              "do": "assert-count",
+              "target": "[data-repaired-file]",
+              "min": 2,
+              "max": 2
+            },
+            {
+              "do": "download",
+              "target": "Download ZIP",
+              "minBytes": 200,
+              "type": "zip"
+            }
+          ],
+          "files": {
+            "photos": {
+              "name": "spot.png",
+              "mimeType": "image/png",
+              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg=="
+            }
+          }
+        }
+      ],
+      "execution": "client",
+      "privacy": "in-browser",
+      "privacyNote": "Only entitlement, count and idempotent run identifier reach the server. ZIP assembly and image work stay local."
+    }
+  ],
+  "runtimeRequirements": {
+    "requiresCapability": true,
+    "requiredCapabilityOperations": [],
+    "toolPromises": [
+      "Open a local JPEG or PNG, fill a user-painted mask using neighboring pixels, preview the repair, and save a PNG at the original oriented dimensions.",
+      "Apply reusable repair settings to user-masked local JPEG or PNG files and, after checking the paid plan, download the repaired full-size PNGs in a single ZIP."
+    ],
+    "requiresAuth": true,
+    "requiresBilling": false
+  },
+  "publicSalesAllowed": false,
+  "runtimePrivacy": {
+    "analytics": "aggregate",
+    "requiresConsent": false
+  },
+  "demandSelectionHash": "09faeaa893da9ba99d0b1c2b07b09926112905063bdaa91a45fcf076ba022fc0",
+  "assetPlan": [
+    {
+      "path": "/images/product-sweep.png",
+      "subject": "Product photographed on a studio sweep",
+      "purpose": "",
+      "alt": "Product against a studio backdrop",
+      "source": "https://images.pexels.com/photos/13186049/pexels-photo-13186049.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "sourcePage": "https://www.pexels.com/photo/close-up-of-cosmetics-flasks-13186049/",
+      "license": "pexels-license",
+      "attribution": "Egor Komarov via Pexels",
+      "kind": "decorative",
+      "role": "hero-subject",
+      "route": "/",
+      "sectionId": null,
+      "recordKey": null,
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null,
+      "treatment": "A wide slice of a single studio photograph with its silhouette intact; no text over the object."
+    },
+    {
+      "path": "/images/catalog-shoot.jpg",
+      "subject": "Photographer composing a product shot",
+      "purpose": "",
+      "alt": "Photographing a product",
+      "source": "https://images.pexels.com/photos/32620372/pexels-photo-32620372.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "sourcePage": "https://www.pexels.com/photo/photographer-in-studio-capturing-product-shots-32620372/",
+      "license": "pexels-license",
+      "attribution": "Manuel Campagnoli via Pexels",
+      "kind": "decorative",
+      "role": "section-media",
+      "route": "/",
+      "sectionId": "workflow",
+      "recordKey": null,
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null,
+      "treatment": "Landscape crop retains photographer, subject and direction of light together."
+    },
+    {
+      "path": "/images/plain-backdrop.jpg",
+      "subject": "Ceramic vessel on a plain ground",
+      "purpose": "",
+      "alt": "A ceramic vessel against a plain background",
+      "source": "https://images.pexels.com/photos/29286721/pexels-photo-29286721.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "sourcePage": "https://www.pexels.com/photo/handcrafted-ceramic-vases-on-display-29286721/",
+      "license": "pexels-license",
+      "attribution": "Novirina via Pexels",
+      "kind": "decorative",
+      "role": "section-media",
+      "route": "/",
+      "sectionId": "worked-example",
+      "recordKey": null,
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null,
+      "treatment": "Preserve a broad margin beside the vase; the copy discusses that space rather than claiming to have repaired it."
+    },
+    {
+      "path": "/images/fabric-weave.jpg",
+      "subject": "Close-up woven cloth",
+      "purpose": "",
+      "alt": "Interlocking threads in woven fabric",
+      "source": "https://images.pexels.com/photos/31853353/pexels-photo-31853353.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "sourcePage": "https://www.pexels.com/photo/close-up-of-colorful-textile-fabric-weave-31853353/",
+      "license": "pexels-license",
+      "attribution": "Matheus Bertelli via Pexels",
+      "kind": "decorative",
+      "role": "section-media",
+      "route": "/",
+      "sectionId": "limits",
+      "recordKey": null,
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null,
+      "treatment": "Tight broad crop, weave at reading scale; no simulated defect."
+    },
+    {
+      "path": "/images/entities/reuse-repair-settings-across-your-masked-photos.svg",
+      "subject": "Reuse repair settings across your masked photos",
+      "purpose": "",
+      "alt": "Reuse repair settings across your masked photos",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "reuse-repair-settings-across-your-masked-photos",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/download-repaired-photos-in-one-zip.svg",
+      "subject": "Download repaired photos in one ZIP",
+      "purpose": "",
+      "alt": "Download repaired photos in one ZIP",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "download-repaired-photos-in-one-zip",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/images-per-batch.svg",
+      "subject": "Images per batch",
+      "purpose": "",
+      "alt": "Images per batch",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "images-per-batch",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/batch-images-per-month.svg",
+      "subject": "Batch images per month",
+      "purpose": "",
+      "alt": "Batch images per month",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "batch-images-per-month",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    }
+  ],
+  "recipeCss": ":root{--background:#F5A9C0;--surface:#FFF9FB;--text:#301322;--accent:#84103F;--secondary:#F2DBE3}*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--text);font:17px/1.55 'Public Sans',sans-serif}h1,h2,h3{font-family:'Bricolage Grotesque',sans-serif;text-wrap:balance;line-height:1.05}p,li{max-width:72ch;text-wrap:pretty}#editor{background:var(--surface);padding:clamp(12px,2vw,24px);border-radius:16px}button{min-height:44px;padding:10px 24px;border-radius:6px}:focus-visible{outline:3px solid var(--text);outline-offset:4px}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}",
+  "qualityContractVersion": "site-factory-v2.1@2.1.0",
+  "runtimeCapabilityTruth": {
+    "executableCapabilityIds": [
+      "single-repair",
+      "batch-repair"
+    ],
+    "authE2E": false,
+    "billingE2E": false,
+    "backendMode": "WORKER_REQUIRED"
+  },
+  "fontLinks": [
+    "https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap"
+  ],
+  "ogImage": "/images/product-sweep.png",
+  "brandLogo": "/brand/logo.svg",
+  "footerGroups": [
+    {
+      "title": "Photo editor",
+      "links": [
+        {
+          "label": "Editor",
+          "href": "/"
+        },
+        {
+          "label": "Pricing",
+          "href": "/pricing/"
+        },
+        {
+          "label": "About",
+          "href": "/about/"
+        }
+      ]
+    },
+    {
+      "title": "Support",
+      "links": [
+        {
+          "label": "Contact",
+          "href": "/contact/"
+        },
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  ],
+  "footerNote": "An independent photo editor. Not affiliated with Google.",
+  "freeFirstLaunch": {
+    "reason": "no_domain",
+    "deferred": [
+      "own_domain",
+      "google_sign_in",
+      "payment_platform"
+    ]
+  }
+}
