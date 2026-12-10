@@ -199,6 +199,12 @@ export type SiteConfig = {
   footerNote?: string | null;
   /** The site's own domain mailbox (hello@domain), set at build once it is live; null before launch. */
   contactEmail?: string | null;
+  analyticsTags?: {
+    ga4?: string | null;
+    gtm?: string | null;
+    plausible?: { src?: string | null } | null;
+    cloudflare?: string | null;
+  } | null;
 };
 
 export const siteConfig = rawSiteConfig as unknown as SiteConfig;

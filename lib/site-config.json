@@ -2,7 +2,10 @@
   "title": "Photo Watermark Remover",
   "description": "Brush over a mark on a photo you have permission to edit, inspect the repair, and save a full-size PNG without uploading your image.",
   "brandName": "watermark remover",
-  "domain": "convert-images-to-google-forms.shipsite-preview.dev",
+  "domain": "watermarkremovernow.com",
+  "analyticsTags": {
+    "ga4": "G-X1T9STW5GD"
+  },
   "language": "en",
   "locales": [],
   "routes": [
