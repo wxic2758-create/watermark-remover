@@ -108,11 +108,22 @@ export function permanentRedirectStatus(status) {
 //   a year, on a 304 too, since a revalidation answer replaces the cached
 //   headers.
 export function cacheControlFor(pathname, status) {
-  return (status === 200 || status === 304) && (pathname.startsWith("/_next/static/") || pathname.startsWith("/__shipsite/static/")) ? "public, max-age=31536000, immutable" : null;
+  if (status !== 200 && status !== 304) return null;
+  if (pathname.startsWith("/_next/static/") || pathname.startsWith("/__shipsite/static/") ||
+    /^\/preview\/[a-z]+-\d+\.[\da-f]{10}\.(?:webp|avif)$/.test(pathname) ||
+    /^\/images\/derived\/share\/.+\.[\da-f]{8}\.1200x630\.jpg$/.test(pathname)) return "public, max-age=31536000, immutable";
+  if (/^\/(samples|demo|lab|brand)\/[^/]+\.(?:webp|svg|png)$/.test(pathname)) return "public, max-age=86400, stale-while-revalidate=604800";
+  return null;
 }
 
 export default {
   async fetch(request, env) {
+    const incoming = new URL(request.url);
+    if (incoming.hostname === "www.watermarkremovernow.com" && env.SHIPSITE_ENVIRONMENT === "production") {
+      incoming.host = "watermarkremovernow.com";
+      incoming.protocol = "https:";
+      return new Response(null, { status: httpsRedirectStatus(request.method), headers: { Location: incoming.href } });
+    }
     const secureUrl = httpsRedirectFor(request.url);
     if (secureUrl) return new Response(null, { status: httpsRedirectStatus(request.method), headers: { Location: secureUrl, "Cache-Control": "public, max-age=3600" } });
     if(new URL(request.url).pathname === "/api/_site/contact") return contact(request,env);
@@ -129,6 +140,14 @@ export default {
     // names an honest type and the 404 stays diagnosable as a 404.
     if (!headers.has("Content-Type")) headers.set("Content-Type", "text/plain; charset=utf-8");
     const preview = env.SHIPSITE_ENVIRONMENT === "preview";
+    if (preview || incoming.hostname.endsWith(".workers.dev") || incoming.hostname.endsWith(".shipsite-preview.dev")) {
+      headers.set("X-Robots-Tag", "noindex, nofollow");
+    } else if (response.status === 404 || incoming.pathname.endsWith(".txt") && !["/robots.txt", "/llms.txt", "/llms-full.txt"].includes(incoming.pathname)) {
+      headers.set("X-Robots-Tag", "noindex");
+    }
+    if (incoming.pathname === "/lab/metrics.csv") headers.set("Content-Type", "text/csv; charset=utf-8");
+    if (incoming.pathname.endsWith(".webmanifest")) headers.set("Content-Type", "application/manifest+json");
+    if (["/llms.txt", "/llms-full.txt"].includes(incoming.pathname)) headers.set("Content-Type", "text/plain; charset=utf-8");
     headers.set("Content-Security-Policy", `base-uri 'self'; object-src 'none'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors ${preview ? "https://shipsite.ai https://www.shipsite.ai" : "'none'"}; form-action 'self' https://accounts.google.com https://connect.stripe.com`);
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
     headers.set("X-Content-Type-Options", "nosniff");

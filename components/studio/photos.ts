@@ -1,0 +1,431 @@
+import { decode, encode, repair, type Format } from "@/lib/repair";
+import { sampleUrl, selectionKey, type Sample } from "./events";
+import { copy as t } from "@/lib/ui-strings";
+import { traceText } from "@/lib/repair/trace";
+import { findCornerText } from "@/lib/repair/detect";
+import lab from "@/lib/repair-lab.json";
+
+export type Tool = "brush" | "erase" | "rect" | "move";
+export type Coords = [number, number];
+type Trace = { width: number; height: number; runs: number[] };
+export type Stroke = { kind: Exclude<Tool, "move"> | "trace"; size: number; points: Coords[]; trace?: Trace };
+export type Shot = {
+  id: number;
+  name: string;
+  file: Blob;
+  thumb: string;
+  width: number;
+  height: number;
+  marks: Stroke[];
+  past: Stroke[][];
+  redo: Stroke[][];
+  out?: Blob;
+  downloaded?: boolean;
+  sample?: Sample;
+  edited?: boolean;
+  lab?: Sample;
+};
+export const limit = 12;
+export { selectionKey };
+export function readSelection(): Stroke[] | null {
+  const json = localStorage.getItem(selectionKey);
+  if (!json || json.length > 2000000) return null;
+  const marks = JSON.parse(json);
+  if (
+    !Array.isArray(marks) ||
+    !marks.length ||
+    marks[0]?.kind === "erase" ||
+    !marks.every(
+      (m) =>
+        m &&
+        ["brush", "rect", "erase", "trace"].includes(m.kind) &&
+        Number.isFinite(m.size) &&
+        m.size > 0 &&
+        m.size <= 1 &&
+        (m.kind !== "trace" || validTrace(m.trace)) &&
+        Array.isArray(m.points) &&
+        m.points.length > 0 &&
+        m.points.every(
+          (p: number[]) =>
+            Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n) && n >= 0 && n <= 1),
+        ),
+    )
+  )
+    return null;
+  return marks;
+}
+
+// A row run stores the first included pixel followed by the run length.
+// No source color or photo name is part of a reusable selection.
+function validTrace(trace: Trace) {
+  if (!trace || !Array.isArray(trace.runs) || !trace.runs.length || trace.runs.length % 2) return false;
+  const { width, height, runs } = trace;
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width * height > 1500000
+  )
+    return false;
+  for (let i = 0; i < runs.length; i += 2) {
+    const start = runs[i],
+      n = runs[i + 1];
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(n) ||
+      n < 1 ||
+      start < 0 ||
+      start + n > width * height ||
+      (start % width) + n > width
+    )
+      return false;
+  }
+  return true;
+}
+function toTrace(mask: Uint8Array, width: number, height: number, points: Coords[]): Stroke {
+  const runs: number[] = [];
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let x = 0;
+    while (x < width) {
+      if (!mask[row + x]) {
+        x++;
+        continue;
+      }
+      const start = x;
+      while (x < width && mask[row + x]) x++;
+      runs.push(row + start, x - start);
+    }
+  }
+  return { kind: "trace", size: 0.01, points, trace: { width, height, runs } };
+}
+
+export function refineSelection(src: HTMLCanvasElement, rectangle: Stroke) {
+  const [a, b] = rectangle.points[0],
+    [z, q] = rectangle.points[rectangle.points.length - 1];
+  const left = Math.floor(Math.min(a, z) * src.width + 1e-7),
+    top = Math.floor(Math.min(b, q) * src.height + 1e-7);
+  const w = Math.ceil(Math.max(a, z) * src.width - 1e-7) - left,
+    h = Math.ceil(Math.max(b, q) * src.height - 1e-7) - top;
+  if (!w || !h || w * h > 1500000) return null;
+  const input = src.getContext("2d", { willReadFrequently: true })!.getImageData(left, top, w, h).data;
+  const trace = traceText(input, w, h);
+  return trace
+    ? toTrace(trace, w, h, [
+        [left / src.width, top / src.height],
+        [(left + w) / src.width, (top + h) / src.height],
+      ])
+    : null;
+}
+export function suggestText(original: HTMLCanvasElement) {
+  const box = findCornerText(original);
+  if (!box) return null;
+  const { x, y, width: w, height: h } = box;
+  const { width, height } = original;
+  return refineSelection(original, {
+    kind: "rect",
+    size: 0.01,
+    points: [
+      [x / width, y / height],
+      [(x + w) / width, (y + h) / height],
+    ],
+  });
+}
+
+export function hasInk(c: HTMLCanvasElement) {
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  const rows = Math.max(1, Math.floor(262144 / c.width));
+  for (let y = 0; y < c.height; y += rows) {
+    const data = g.getImageData(0, y, c.width, Math.min(rows, c.height - y)).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) return true;
+  }
+  return false;
+}
+
+function canvas(w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+export function release(c?: HTMLCanvasElement | null) {
+  if (c) c.width = c.height = 0;
+}
+export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+let sequence = 0;
+export async function openFile(
+  file: Blob,
+  name: string,
+  sample?: Sample,
+  stamp?: "logo" | "date",
+): Promise<Shot> {
+  const src = await decode(file);
+  try {
+    const { width, height } = src;
+    const marks: Stroke[] = [];
+    if (stamp) {
+      const g = src.getContext("2d")!;
+      const date = stamp === "date";
+      const label = date ? "08.16.2024" : "SAMPLE";
+      const x = width * (date ? 0.74 : 0.075),
+        y = height * (date ? 0.88 : 0.18);
+      const size = Math.round(width * (date ? 0.029 : 0.051));
+      g.font = "bold " + size + "px " + (date ? "monospace" : "Arial, sans-serif");
+      const m = g.measureText(label);
+      g.fillStyle = date ? "#ffef8e" : "#ffffffcf";
+      g.textBaseline = "alphabetic";
+      g.shadowColor = "#0005";
+      g.shadowBlur = 4;
+      g.shadowOffsetY = 1;
+      g.fillText(label, x, y);
+      file = await encode(src, "png");
+      marks.push({
+        kind: "rect",
+        size: 0.01,
+        points: [
+          [Math.max(0, x - 9) / width, (y - size * 0.82 - 6) / height],
+          [Math.min(1, (x + m.width + 10) / width), Math.min(1, (y + 10) / height)],
+        ],
+      });
+    }
+    const scale = Math.min(1, 448 / Math.max(width, height));
+    const thumb = canvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+    thumb.getContext("2d")!.drawImage(src, 0, 0, thumb.width, thumb.height);
+    return {
+      id: ++sequence,
+      file,
+      name,
+      thumb: thumb.toDataURL("image/jpeg", 0.8),
+      width,
+      height,
+      marks,
+      past: marks.length ? [[]] : [],
+      redo: [],
+      sample,
+    };
+  } finally {
+    release(src);
+  }
+}
+export function labBox(): Stroke {
+  const { x, y, width, height } = lab.box;
+  return {
+    kind: "rect",
+    size: 0.01,
+    points: [
+      [x / lab.width, y / lab.height],
+      [(x + width) / lab.width, (y + height) / lab.height],
+    ],
+  };
+}
+export async function openLab(id: Sample) {
+  const source = await fetch("/lab/" + id + "-before.webp");
+  if (!source.ok) throw Error("offline");
+  const shot = await openFile(await source.blob(), id + "-lab.webp", id);
+  if (shot.width !== lab.width || shot.height !== lab.height) throw Error("invalid");
+  return { ...shot, lab: id, marks: [labBox()], past: [[]] };
+}
+
+export async function openSample(id: Sample, date = false) {
+  if (id === "van" && !date) {
+    const [base, selection] = await Promise.all([fetch("/demo/input.webp"), fetch("/demo/selection.png")]);
+    if (!base.ok || !selection.ok) throw Error("offline");
+    const shot = await openFile(await base.blob(), "camper.webp", id);
+    const c = await decode(await selection.blob());
+    try {
+      const alpha = c
+        .getContext("2d", { willReadFrequently: true })!
+        .getImageData(0, 0, c.width, c.height).data;
+      const selected = new Uint8Array(c.width * c.height);
+      for (let i = 0; i < selected.length; i++) selected[i] = alpha[4 * i + 3] ? 1 : 0;
+      shot.marks = [
+        toTrace(selected, c.width, c.height, [
+          [0, 0],
+          [1, 1],
+        ]),
+      ];
+      shot.past = [[]];
+      return shot;
+    } finally {
+      release(c);
+    }
+  }
+  const res = await fetch(sampleUrl(id));
+  if (!res.ok) throw Error("offline");
+  return openFile(await res.blob(), id + ".png", id, date ? "date" : "logo");
+}
+
+export function drawStroke(c: HTMLCanvasElement, m: Stroke) {
+  const { width: w, height: h } = c;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  const [x, y] = m.points[0];
+  const [ex, ey] = m.points[m.points.length - 1];
+  g.save();
+  g.globalCompositeOperation = m.kind === "erase" ? "destination-out" : "source-over";
+  g.strokeStyle = g.fillStyle = "#ff4c25";
+  const size = Math.max(1, m.size * Math.min(w, h));
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.lineWidth = size;
+  if (m.kind === "trace" && m.trace) {
+    const { width, height, runs } = m.trace;
+    const kx = (w * (ex - x)) / width,
+      ky = (h * (ey - y)) / height;
+    const originX = x * w,
+      originY = y * h;
+    for (let i = 0; i < runs.length; i += 2) {
+      const px = runs[i] % width,
+        py = Math.floor(runs[i] / width);
+      const left = Math.round(originX + px * kx),
+        top = Math.round(originY + py * ky);
+      g.fillRect(
+        left,
+        top,
+        Math.max(1, Math.round(originX + (px + runs[i + 1]) * kx) - left),
+        Math.max(1, Math.round(originY + (py + 1) * ky) - top),
+      );
+    }
+  } else if (m.kind === "rect") {
+    const l = Math.floor(Math.min(x, ex) * w + 1e-7),
+      top = Math.floor(Math.min(y, ey) * h + 1e-7);
+    g.fillRect(
+      l,
+      top,
+      Math.max(1, Math.ceil(Math.max(x, ex) * w - 1e-7) - l),
+      Math.max(1, Math.ceil(Math.max(y, ey) * h - 1e-7) - top),
+    );
+  } else if (m.points.length === 1) {
+    if (size <= 1) g.fillRect(Math.min(w - 1, Math.floor(x * w)), Math.min(h - 1, Math.floor(y * h)), 1, 1);
+    else {
+      g.beginPath();
+      g.arc(x * w, y * h, size / 2, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else {
+    g.beginPath();
+    g.moveTo(x * w, y * h);
+    for (const [px, py] of m.points) g.lineTo(px * w, py * h);
+    g.stroke();
+  }
+  g.restore();
+}
+export function drawMask(c: HTMLCanvasElement, marks: Stroke[]) {
+  c.getContext("2d", { willReadFrequently: true })!.clearRect(0, 0, c.width, c.height);
+  // A trace supersedes its rectangle until Undo removes the trace.
+  for (const [i, m] of marks.entries()) {
+    if (m.kind === "rect" && marks[i + 1]?.kind === "trace") continue;
+    drawStroke(c, m);
+  }
+}
+
+export async function runShot(
+  shot: Shot,
+  marks: Stroke[],
+  signal: AbortSignal,
+  onProgress: (n: number) => void,
+) {
+  const original = await decode(shot.file);
+  const mask = canvas(shot.width, shot.height);
+  let result: HTMLCanvasElement | undefined;
+  try {
+    signal.throwIfAborted();
+    drawMask(mask, marks);
+    result = await repair(original, mask, { signal, onProgress });
+    signal.throwIfAborted();
+    const out = await encode(result, "png");
+    signal.throwIfAborted();
+    const past = marks === shot.marks ? shot.past : [shot.marks, ...shot.past].slice(0, 100);
+    return { ...shot, marks, past, out, redo: [], downloaded: false };
+  } finally {
+    release(original);
+    release(mask);
+    release(result);
+  }
+}
+
+export async function exportFile(shot: Shot, format: Format) {
+  if (!shot.out) throw Error("missing");
+  if (format === "png") return shot.out;
+  const c = await decodeOutput(shot.out);
+  try {
+    return await encode(c, format);
+  } finally {
+    release(c);
+  }
+}
+
+// The lossless intermediate is created in this tab and can exceed the input
+// byte limit even when the original photo is well within it.
+export async function decodeOutput(blob: Blob) {
+  const image = new Image();
+  const url = URL.createObjectURL(blob);
+  try {
+    image.src = url;
+    await image.decode();
+    const c = canvas(image.naturalWidth, image.naturalHeight);
+    c.getContext("2d", { willReadFrequently: true })!.drawImage(image, 0, 0);
+    return c;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function changes(
+  a: HTMLCanvasElement,
+  b: HTMLCanvasElement,
+  map: HTMLCanvasElement,
+  signal: AbortSignal,
+) {
+  const { width: w, height: h } = a;
+  const [g, h2, overlay] = [a, b, map].map((c) => c.getContext("2d", { willReadFrequently: true })!);
+  const rows = Math.max(1, Math.floor(384000 / w));
+  let total = 0,
+    start = performance.now();
+  for (let y = 0; y < h; y += rows) {
+    signal.throwIfAborted();
+    const n = Math.min(rows, h - y);
+    const first = g.getImageData(0, y, w, n).data;
+    const second = h2.getImageData(0, y, w, n).data;
+    const out = overlay.createImageData(w, n);
+    for (let i = 0; i < first.length; i += 4) {
+      if (
+        first[i] !== second[i] ||
+        first[i + 1] !== second[i + 1] ||
+        first[i + 2] !== second[i + 2] ||
+        first[i + 3] !== second[i + 3]
+      ) {
+        out.data[i] = 255;
+        out.data[i + 1] = 72;
+        out.data[i + 2] = 20;
+        out.data[i + 3] = 255;
+        total++;
+      }
+    }
+    overlay.putImageData(out, 0, y);
+    if (performance.now() - start > 15) {
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      start = performance.now();
+    }
+  }
+  return total;
+}
+export function errorText(err: unknown) {
+  switch ((err as Error)?.message) {
+    case "too_large":
+      return t.tooLarge + " " + t.limits;
+    case "empty_mask":
+      return t.empty;
+    case "full_mask":
+      return t.full;
+    case "invalid":
+    case "animated":
+      return t.invalid;
+    case "archive_failed":
+    case "encode_failed":
+    case "unsupported_format":
+      return t.exportError;
+    default:
+      return t.fail;
+  }
+}

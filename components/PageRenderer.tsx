@@ -1,5 +1,6 @@
+import {fonts} from "@/app/fonts";
 import type { Route, SiteConfig, SiteLocale } from "../lib/site-config";
-import { absoluteSiteUrl, hreflangAlternates, isPreviewDeployment, localeNav, localeNavGroups, localeNavMore, normalizeRoutePath, ogLocaleFor } from "../lib/site-config";
+import { absoluteSiteUrl, hreflangAlternates, localeNav, localeNavGroups, localeNavMore, normalizeRoutePath, ogLocaleFor } from "../lib/site-config";
 import type { PageContent } from "../lib/content";
 import { recipeStyles } from "./native/recipe-styles";
 import { staticAssetHref } from "../lib/static-assets";
@@ -259,7 +260,7 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
   // Locale pages get the primary nav projected into their language; nothing
   // else about the composition contract changes per locale.
   const renderConfig = locale ? { ...config, nav: localeNav(locale), navGroups: localeNavGroups(locale), navMore: localeNavMore(locale) } : config;
-  const preview = isPreviewDeployment();
+
   const deployedVersionId = process.env.NEXT_PUBLIC_SHIPSITE_VERSION_ID ?? "unversioned";
   // No analytics, ads, sign-in or checkout script, preview notice or skip
   // link is stamped here (owner 2026-11-20): the site's own code adds each
@@ -287,6 +288,7 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
   // was made at all: QA advises on an SVG, and fails a page with no og:image.
   const ogCard = shareCard(content.hero?.src) ?? shareCard(config.ogImage) ?? shareCard(config.brandLogo);
   const ogImage = ogCard?.src ?? config.brandLogo ?? null;
+  const ogImageAlt = content.hero?.alt || "A yellow seaside camper before and after a watermark repair";
   const fontLinks = config.fontLinks ?? [];
   // The site's recipe as a cached file (scripts/emit-static-assets.mjs,
   // lib/static-assets.ts). Inlined, it rode every page three times: once in
@@ -336,7 +338,7 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
   // is the Organization above; a real named author comes from the copy's own
   // schema, and without one the content audit says so (an advisory warning).
   const homeRoute = config.routes.find((r) => normalizeRoutePath(r.path) === "/");
-  const lastChecked = latestCheckedAt(content);
+  const lastChecked = route.lastModified ?? latestCheckedAt(content);
   const jsonLdCtx = {
     title: pageTitle,
     h1: content.h1,
@@ -373,7 +375,7 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
     .filter(Boolean)
     .map((schema) => rewritePlaceholderJsonLd(schema, origin)));
   return (
-    <html lang={pageLanguage}>
+    <html lang={pageLanguage} className={fonts}>
       <head>
         {/* charset, viewport, title and description come from Next metadata
             (generateMetadata, same fallback chain as pageTitle/pageDescription);
@@ -381,8 +383,8 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
         <meta name="shipsite-version" content={deployedVersionId} />
         <link rel="canonical" href={canonical} />
         {alternates.map((alt) => <link key={alt.hrefLang} rel="alternate" hrefLang={alt.hrefLang} href={alt.href} />)}
-        <meta name="robots" content={preview ? "noindex, nofollow" : route.index ? "index, follow" : "noindex, follow"} />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+
+
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/site.webmanifest" />
         <meta name="theme-color" content={v?.colors?.background ?? "#0f141a"} />
@@ -396,18 +398,20 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
         <meta property="og:site_name" content={config.brandName} />
         <meta property="og:title" content={pageTitle} />
         <meta property="og:description" content={pageDescription} />
-        <meta property="og:type" content="website" />
+        <meta property="og:type" content={route.routeArchetype === "article_guide" ? "article" : "website"} />
         <meta property="og:url" content={canonical} />
         <meta property="og:locale" content={ogLocale} />
         {ogLocaleAlternates.map((value) => <meta key={value} property="og:locale:alternate" content={value} />)}
         {ogImage ? <meta property="og:image" content={absoluteSiteUrl(ogImage)} /> : null}
         {ogCard?.width ? <meta property="og:image:width" content={String(ogCard.width)} /> : null}
         {ogCard?.height ? <meta property="og:image:height" content={String(ogCard.height)} /> : null}
+        {ogImage ? <meta property="og:image:alt" content={ogImageAlt} /> : null}
         <meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"} />
         <meta name="twitter:title" content={pageTitle} />
         <meta name="twitter:description" content={pageDescription} />
         {ogImage ? <meta name="twitter:image" content={absoluteSiteUrl(ogImage)} /> : null}
-        {pageGraph ? <script type="application/ld+json">{JSON.stringify(pageGraph)}</script> : null}
+        {ogImage ? <meta name="twitter:image:alt" content={ogImageAlt} /> : null}
+        {pageGraph ? <script type="application/ld+json">{JSON.stringify(pageGraph).replace(/</g, "\\u003c")}</script> : null}
         {/* PageRenderer owns <head>, so Next never injects app/globals.css.
             The page's whole look is the site's own: its recipe below and the
             styles its engineer writes. */}

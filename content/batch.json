@@ -1,0 +1,76 @@
+{
+  "title": "Batch Watermark Remover | Free Local ZIP Export",
+  "description": "Remove a repeated watermark from up to 12 images in your browser. Reuse one editable selection, review the changes and download a ZIP without signing up.",
+  "h1": "Remove watermarks from multiple photos",
+  "heroText": "One selection can clean a series of up to 12 photos locally. Start with a matching set and finish with a full-size ZIP.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "sort",
+      "title": "Check the position",
+      "body": "Selections scale with the width and height of each photo. Separate wide and tight crops. Marks with a fixed pixel offset can shift when the image size changes."
+    },
+    {
+      "id": "apply",
+      "title": "Reuse your selection",
+      "body": "Select the first mark and choose Apply to batch. Enlarge a thumbnail to check its orange selection. Copy selection works well for identical marks in the same spot. Photos with different proportions start unchecked."
+    },
+    {
+      "id": "different-dates",
+      "title": "Find different dates in a set",
+      "body": "When the numbers or their positions change, choose Find per photo. The editor keeps your first selection and looks for a line of text near a corner on each other photo. Check each suggestion. Uncheck a photo to keep its previous edits. If no text is found, you can still mark it by hand."
+    },
+    {
+      "id": "verify",
+      "title": "Check a detail in every photo",
+      "body": "Try a set of photos with the same date stamp. On each image, compare the area at 100% and check that a horizon or product edge still lines up. Use Edit selection for a single exception. The other repairs stay intact."
+    },
+    {
+      "id": "later",
+      "title": "Keep a selection for your next set",
+      "body": "Choose Save selection to keep the shape in this browser. You can load it on a new photo, change its edges or delete it. The saved shape contains no image data."
+    },
+    {
+      "id": "limits",
+      "title": "Files and limits",
+      "body": "Open JPG, PNG, WebP and, in compatible browsers, still AVIF. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on the longest side. On smaller devices, try fewer photos at a time."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Will the originals change?",
+      "answer": "No. Download ZIP creates a separate archive containing repaired copies. If two photos have the same filename, the editor gives the copies different names."
+    },
+    {
+      "question": "What happens if a watermark moves?",
+      "answer": "Try Find per photo for a single line of high-contrast text near a corner. Check the orange selections and uncheck mismatches. You can also edit each photo separately before downloading the ZIP."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Remove watermarks from multiple photos",
+    "url": "https://watermarkremovernow.com/batch-watermark-remover/",
+    "mainEntityOfPage": "https://watermarkremovernow.com/batch-watermark-remover/",
+    "description": "Remove a repeated watermark from up to 12 images in your browser. Reuse one editable selection, review the changes and download a ZIP without signing up.",
+    "author": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "image": "https://watermarkremovernow.com/samples/van.webp",
+    "inLanguage": "en",
+    "dateModified": "2026-12-12"
+  },
+  "hero": {
+    "src": "/share-batch.jpg",
+    "alt": "Travel photos with matching date stamps, ready for batch editing."
+  }
+}

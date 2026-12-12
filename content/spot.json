@@ -1,0 +1,12 @@
+{
+  "title": "Spot the Stamp | Can you beat my time?",
+  "description": "Find a tiny four-point star in a photo. Try the timed challenge, then invite a friend to find the same star. No sign-up or personal photos needed.",
+  "h1": "Spot the stamp",
+  "heroText": "Find and tap the hidden four-point star.",
+  "ctas": [],
+  "sections": [],
+  "hero": {
+    "src": "/share-spot.jpg",
+    "alt": "Spot the stamp photo challenge with a golden retriever in a meadow."
+  }
+}

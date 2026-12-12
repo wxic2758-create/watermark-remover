@@ -1,121 +1,24 @@
 {
-  "title": "Watermark Remover Pricing for Batch Photo Repair",
-  "description": "Compare Free, Batch and Studio for photo repair, from one-off edits to regular catalog updates.",
-  "h1": "Watermark Remover Pricing",
-  "heroText": "Fix an occasional photo or choose a plan for recurring catalog updates.",
-  "ctas": [
-    {
-      "label": "Edit one photo",
-      "href": "/",
-      "primary": false
-    }
-  ],
+  "title": "Watermark Remover Pricing | Free Full-Size Downloads",
+  "description": "What’s free in WatermarkRemoverNow? See image limits, supported formats and how to save full-resolution photos with no subscription.",
+  "h1": "Free from first edit to final ZIP",
+  "heroText": "The editor is free. Manual repairs, original-size downloads, saved selections and batch ZIP files are included. There is no subscription or checkout.",
+  "ctas": [],
   "sections": [
     {
-      "id": "plans",
-      "title": "Choose a plan",
-      "body": "",
-      "items": [
-        {
-          "title": "Free",
-          "body": "$0. Repair one photo at a time. Save a full-size PNG without signing in."
-        },
-        {
-          "title": "Batch",
-          "body": "Recommended for small catalog updates. $5/month."
-        },
-        {
-          "title": "Batch",
-          "body": "$4.17/month equivalent, billed $50 yearly. Save about 17%."
-        },
-        {
-          "title": "Studio",
-          "body": "For larger catalog updates. $10/month."
-        },
-        {
-          "title": "Studio",
-          "body": "$8.33/month equivalent, billed $100 yearly. Save about 17%."
-        }
-      ]
+      "id": "files",
+      "title": "Supported files",
+      "body": "Open JPG, PNG, WebP and, in compatible browsers, still AVIF. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on the longest side. On smaller devices, try fewer photos at a time."
     },
     {
-      "id": "comparison",
-      "title": "Compare editing workflows",
-      "body": "",
-      "table": {
-        "columns": [
-          "Feature",
-          "Free",
-          "Batch",
-          "Studio"
-        ],
-        "rows": [
-          {
-            "cells": [
-              "Reuse repair settings across your masked photos",
-              "No",
-              "Yes",
-              "Yes"
-            ],
-            "recordKey": "reuse-repair-settings-across-your-masked-photos",
-            "observedAt": "2026-12-06T14:39:51.831Z"
-          },
-          {
-            "cells": [
-              "Download repaired photos in one ZIP",
-              "No",
-              "Yes",
-              "Yes"
-            ],
-            "recordKey": "download-repaired-photos-in-one-zip",
-            "observedAt": "2026-12-06T14:39:51.831Z"
-          },
-          {
-            "cells": [
-              "Images per batch",
-              "Not included",
-              "10",
-              "30"
-            ],
-            "recordKey": "images-per-batch",
-            "observedAt": "2026-12-06T14:39:51.831Z"
-          },
-          {
-            "cells": [
-              "Batch images per month",
-              "Not included",
-              "100",
-              "400"
-            ],
-            "recordKey": "batch-images-per-month",
-            "observedAt": "2026-12-06T14:39:51.831Z"
-          }
-        ],
-        "lastCheckedAt": "2026-12-06T14:39:51.831Z"
-      }
+      "id": "batch",
+      "title": "Batch downloads",
+      "body": "Choose up to 12 photos with marks in the same place. Apply one selection, check each result and download the repaired files together as a ZIP."
     },
     {
-      "id": "trust",
-      "title": "Checkout",
-      "body": "Pay by card through hosted checkout."
-    }
-  ],
-  "faq": [
-    {
-      "question": "When am I charged?",
-      "answer": "Your first payment is due at checkout, where you can review the total including any applicable tax. Your subscription renews monthly or yearly, according to the plan you selected, unless you cancel."
-    },
-    {
-      "question": "When does my batch allowance reset?",
-      "answer": "It resets monthly from your subscription start date, even on a yearly plan."
-    },
-    {
-      "question": "How do I cancel?",
-      "answer": "Cancel in billing management before your next renewal. Your paid access continues through the period you already paid for. For a billing issue, [contact the site](/contact/)."
-    },
-    {
-      "question": "Can I get a refund?",
-      "answer": "Cancellation stops the next renewal; it does not automatically refund a past payment. See the [terms of use](/terms/) for refund requests and your consumer rights."
+      "id": "quality",
+      "title": "Export quality",
+      "body": "No account, credits or added watermark. Use PNG for a lossless copy. JPEG and WebP can change fine detail. JPEG replaces transparency with white. WebP export depends on your browser."
     }
   ]
 }

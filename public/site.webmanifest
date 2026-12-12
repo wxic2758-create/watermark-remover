@@ -1,16 +1,21 @@
 {
-  "name": "Convert Images to Google Forms",
-  "short_name": "Convert Images to Google",
-  "description": "Brush over a mark on a photo you have permission to edit, inspect the repair, and save a full-size PNG without uploading your image.",
+  "name": "WatermarkRemoverNow",
+  "short_name": "WatermarkRemoverNow",
+  "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#f5a9c0",
-  "theme_color": "#f5a9c0",
+  "background_color": "#fbfaf7",
+  "theme_color": "#fbfaf7",
   "icons": [
     {
       "src": "/favicon.svg",
       "type": "image/svg+xml",
       "sizes": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "type": "image/png",
+      "sizes": "180x180"
     }
   ]
 }

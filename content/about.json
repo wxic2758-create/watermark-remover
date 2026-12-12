@@ -1,38 +1,38 @@
 {
-  "title": "About the Photo Repair Editor — How local image repair works",
-  "description": "Learn how the photo editor fills a marked area and who runs it.",
-  "h1": "About the Editor",
-  "heroText": "watermark remover is a photo editor for people refreshing catalog images they have permission to edit.",
+  "title": "About WatermarkRemoverNow | Local Photo Repair",
+  "description": "WatermarkRemoverNow is a browser editor for photographers, families and shops. Reuse a selection across a series and see exactly where the repair changed your image.",
+  "h1": "About this editor",
+  "heroText": "WatermarkRemoverNow is a browser editor for photographers, families and shops. Reuse a selection across a series and see exactly where the repair changed your image.",
   "ctas": [],
   "sections": [
     {
       "id": "method",
-      "title": "How repairs work",
-      "body": "Your browser reads a JPEG or PNG and uses the pixels next to your painted area to fill it. It returns a PNG at the photo's original oriented dimensions; see [how your files are handled](/privacy/)."
+      "title": "How the repair works",
+      "body": "The editor matches nearby patches and blends their edges inside your selection. The change map compares pixel values before export. It cannot recover hidden original pixels."
     },
     {
-      "id": "scope",
-      "title": "What it leaves out",
-      "body": "You decide which part of the photo to repair. The editor does not detect marks for you or create Google Forms."
+      "id": "when",
+      "title": "When to use it",
+      "body": "Small marks on open sky, walls or repeating textures work best. Hidden details are estimates. For faces, seams or lettering, zoom in and repair small areas separately."
     },
     {
-      "id": "operator",
-      "title": "Who runs it",
-      "body": "This is an independent site run by its owner. It is not affiliated with Google; [contact the site](/contact/) with questions about the editor."
+      "id": "samples",
+      "title": "About our samples",
+      "body": "The demonstration photos are AI-generated. We add marks that we own. Try a sample in the editor to run a real repair, or explore measured results and download the test images in the repair lab."
     }
   ],
   "schema": {
     "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "headline": "About the Editor",
-        "url": "https://site.example/about/",
-        "author": {
-          "@type": "Organization",
-          "name": "watermark remover"
-        }
-      }
-    ]
+    "@type": "AboutPage",
+    "url": "https://watermarkremovernow.com/about/",
+    "name": "About WatermarkRemoverNow",
+    "description": "WatermarkRemoverNow is a browser editor for photographers, families and shops. Reuse a selection across a series and see exactly where the repair changed your image.",
+    "inLanguage": "en",
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    }
   }
 }

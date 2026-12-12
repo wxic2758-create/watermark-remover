@@ -1,0 +1,87 @@
+{
+  "width": 336,
+  "height": 192,
+  "date": "2024-07-18",
+  "box": {
+    "x": 88,
+    "y": 81,
+    "width": 160,
+    "height": 30
+  },
+  "stampPixels": 1509,
+  "maskPixels": {
+    "rectangle": 4800,
+    "brush": 2349
+  },
+  "engine": "a60b144b3f2cd3abb31ce7d5e5ba2e96a1be33742e21382087f4d73fb6948834",
+  "rows": [
+    {
+      "id": "studio",
+      "title": "Shoelaces",
+      "left": 377,
+      "top": 282,
+      "sha256": "ad945aba318babb52a079b4e6504ee6b021c06f3bc98babf553df8697279c1d9",
+      "rectangle": {
+        "maskError": 192698,
+        "inkError": 62651,
+        "outsideChanges": 0
+      },
+      "brush": {
+        "maskError": 55934,
+        "inkError": 39773,
+        "outsideChanges": 0
+      }
+    },
+    {
+      "id": "summit",
+      "title": "Shoreline",
+      "left": 641,
+      "top": 395,
+      "sha256": "33f923deafaabf4fdb1149dfcb2a09ca280513bbf2dd6c93163e466a0df0cc95",
+      "rectangle": {
+        "maskError": 365353,
+        "inkError": 123641,
+        "outsideChanges": 0
+      },
+      "brush": {
+        "maskError": 151174,
+        "inkError": 107884,
+        "outsideChanges": 0
+      }
+    },
+    {
+      "id": "pet",
+      "title": "Fur and fabric",
+      "left": 634,
+      "top": 718,
+      "sha256": "d415eece9548d2b3ec906c05d28a978d261af10ddea50f8ee42dca32c9183e63",
+      "rectangle": {
+        "maskError": 170350,
+        "inkError": 56849,
+        "outsideChanges": 0
+      },
+      "brush": {
+        "maskError": 63765,
+        "inkError": 44501,
+        "outsideChanges": 0
+      }
+    },
+    {
+      "id": "van",
+      "title": "Blue sky",
+      "left": 32,
+      "top": 75,
+      "sha256": "918feadbc8d4761d8e2431d82941d9c966d68e3ffebd4a77fe77b3c7c0589007",
+      "rectangle": {
+        "maskError": 15126,
+        "inkError": 5081,
+        "outsideChanges": 0
+      },
+      "brush": {
+        "maskError": 4397,
+        "inkError": 3211,
+        "outsideChanges": 0
+      }
+    }
+  ]
+}

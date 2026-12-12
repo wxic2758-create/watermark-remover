@@ -1,0 +1,48 @@
+{
+  "title": "Photo Repair Lab | Tested Textures and Pixel Changes",
+  "description": "Compare repairs against known originals. Inspect pixel changes inside and outside a selection and see why texture and edges affect watermark removal.",
+  "h1": "Where does a repair work best?",
+  "heroText": "We added the same date stamp to different backgrounds, repaired it in the editor’s local engine and compared the results with the unmarked images.",
+  "ctas": [],
+  "sections": [],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    "@id": "https://watermarkremovernow.com/repair-lab/#data",
+    "name": "Photo repair error by background texture and mask shape",
+    "url": "https://watermarkremovernow.com/repair-lab/",
+    "creator": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "inLanguage": "en",
+    "description": "Eight local repairs on four AI-generated images with an added date stamp. The CSV records RGB mean absolute error on known stamp pixels and all selected pixels, plus the number of pixels changed outside the mask.",
+    "variableMeasured": [
+      "Mean absolute RGB error on date pixels",
+      "Mean absolute RGB error across the selected region",
+      "Pixels modified outside the selected region"
+    ],
+    "isAccessibleForFree": true,
+    "measurementTechnique": "Absolute channel differences between repaired crops and known unmarked originals, on a scale of 0 to 255.",
+    "distribution": [
+      {
+        "@type": "DataDownload",
+        "encodingFormat": "text/csv",
+        "contentUrl": "https://watermarkremovernow.com/lab/metrics.csv",
+        "name": "Measured results"
+      },
+      {
+        "@type": "DataDownload",
+        "encodingFormat": "application/zip",
+        "contentUrl": "https://watermarkremovernow.com/lab/repair-test.zip",
+        "name": "Sample images and masks"
+      }
+    ]
+  },
+  "hero": {
+    "src": "/share-lab.jpg",
+    "alt": "A date repair test on a sneaker with textured laces."
+  }
+}

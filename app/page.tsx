@@ -10,10 +10,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     // The same chain PageRenderer uses for pageTitle/pageDescription.
     title: content.title || homeRoute.title || content.h1,
-    description: (content.description || homeRoute.description || content.heroText || content.h1).slice(0, 300),
+    description: (content.description || homeRoute.description || content.heroText || content.h1).slice(
+      0,
+      300,
+    ),
     robots: isPreviewDeployment()
       ? { index: false, follow: false }
-      : { index: homeRoute.index, follow: true },
+      : { index: homeRoute.index, follow: true, "max-image-preview": "large" },
   };
 }
 

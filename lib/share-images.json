@@ -1,8 +1,32 @@
 {
-  "/images/product-sweep.png": {
-    "src": "/images/derived/share/product-sweep.10ed5983.1200x630.jpg",
+  "/share.jpg": {
+    "src": "/images/derived/share/share.3322317a.1200x630.jpg",
     "width": 1200,
     "height": 630,
-    "sha": "10ed5983c5fde003b52591c7a8a5ce243f01fe8563c075a51b64d6d746a61ee8"
+    "sha": "3322317a81437a799e4142c1ed3154150eefbe7ac20444cf731ed8e3e7fe33ab"
+  },
+  "/share-batch.jpg": {
+    "src": "/images/derived/share/share-batch.45c44f8a.1200x630.jpg",
+    "width": 1200,
+    "height": 630,
+    "sha": "45c44f8a9ded3470995a21c9cd0b654ef503bb0d03cb3a1c74e0bac201e43558"
+  },
+  "/share-date.jpg": {
+    "src": "/images/derived/share/share-date.9f54b6dd.1200x630.jpg",
+    "width": 1200,
+    "height": 630,
+    "sha": "9f54b6dd57f54f05bc646384e34b39b37ed1937526945e458d969add29c72787"
+  },
+  "/share-lab.jpg": {
+    "src": "/images/derived/share/share-lab.0d40e8de.1200x630.jpg",
+    "width": 1200,
+    "height": 630,
+    "sha": "0d40e8de6a288c989c83740135f1e4c6a482fbc0177997a9947cde449292151c"
+  },
+  "/share-spot.jpg": {
+    "src": "/images/derived/share/share-spot.230ca6c9.1200x630.jpg",
+    "width": 1200,
+    "height": 630,
+    "sha": "230ca6c9b3458ffd0a27ca2f6d39b048bccd2de0b4ecad6fbad667b69fea8bf9"
   }
 }

@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+.cache/
+.wrangler/
+.dev.vars*
+.env*
+!.env.example
+.DS_Store
+*.tsbuildinfo
+playwright-report/
+test-results/
+/docs/live/
+/docs/redesign.md
+/docs/lighthouse.json
+/docs/previews/

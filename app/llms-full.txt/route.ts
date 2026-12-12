@@ -1,35 +1,77 @@
-import { absoluteSiteUrl, siteConfig } from "../../lib/site-config";
-import { loadPageContent } from "../../lib/content-loader";
+import { absoluteSiteUrl, siteConfig } from "@/lib/site-config";
+import { loadPageContent } from "@/lib/content-loader";
+import lab from "@/lib/repair-lab.json";
 
 export const dynamic = "force-static";
 
-// llms-full.txt (llmstxt.org): every indexable page's own words as markdown,
-// so an answer engine can quote the site without rendering it. Same routes
-// and the same frozen copy as llms.txt and the sitemap; nothing is written
-// here that the page does not already say.
-function inline(text: string | undefined | null): string {
-  return String(text ?? "").replace(/\s+/g, " ").trim();
-}
-
-export async function GET(): Promise<Response> {
-  const routes = siteConfig.routes.filter((route) => route.index !== false);
-  const pages = await Promise.all(routes.map(async (route) => {
-    const content = await loadPageContent(route.contentKey, route);
-    const lines: string[] = [`# ${inline(content.h1 || content.title || route.title)}`, "", `Source: ${absoluteSiteUrl(route.path)}`, ""];
-    if (inline(content.heroText)) lines.push(inline(content.heroText), "");
-    for (const section of content.sections ?? []) {
-      if (inline(section.title)) lines.push(`## ${inline(section.title)}`, "");
-      if (inline(section.body)) lines.push(inline(section.body), "");
-      for (const item of section.items ?? []) lines.push(`- ${inline(item.title)}${inline(item.body) ? `: ${inline(item.body)}` : ""}`);
-      for (const step of section.steps ?? []) lines.push(`- ${inline(step.title)}${inline(step.body) ? `: ${inline(step.body)}` : ""}`);
-      if ((section.items ?? []).length || (section.steps ?? []).length) lines.push("");
-    }
-    if ((content.faq ?? []).length) {
-      lines.push(siteConfig.language?.toLowerCase().startsWith("zh") ? "## 常见问题" : "## FAQ", "");
-      for (const entry of content.faq ?? []) lines.push(`### ${inline(entry.question)}`, "", inline(entry.answer), "");
-    }
-    return lines.join("\n");
-  }));
-  const body = [`# ${inline(siteConfig.brandName)}`, "", `> ${inline(siteConfig.description)}`, "", ...pages].join("\n");
-  return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+// Markdown and HTML share both the editorial content and the measured dataset.
+export async function GET() {
+  const routes = siteConfig.routes.filter((route) => route.index);
+  const pages = await Promise.all(
+    routes.map(async (route) => {
+      const page = await loadPageContent(route.contentKey, route);
+      const link = absoluteSiteUrl(route.path);
+      const lines = ["## [" + page.h1 + "](" + link + ")", "", page.heroText, ""];
+      for (const section of page.sections) {
+        lines.push("### " + section.title, "");
+        if (section.body) lines.push(section.body, "");
+        for (const item of section.items ?? section.steps ?? [])
+          lines.push("- **" + item.title + "** — " + item.body);
+        lines.push("");
+      }
+      if (route.contentKey === "lab") {
+        lines.push(
+          "### Measurements",
+          "",
+          "We added a date to four " +
+            lab.width +
+            " × " +
+            lab.height +
+            " pixel crops from AI-generated photos. Lower values mean less absolute RGB error on the " +
+            lab.stampPixels.toLocaleString("en-US") +
+            " date and shadow pixels, on a scale of 0 to 255. We used the same images for both selections. The tight trace is a computer-drawn mask, so hand-drawn results will vary.",
+          "",
+          "| Scene | Rectangle | Tight trace | Pixels changed outside the selection across both repairs |",
+          "|---|---:|---:|---:|",
+        );
+        for (const row of lab.rows) {
+          const mae = (error: number) => (error / (3 * lab.stampPixels)).toFixed(2);
+          lines.push(
+            "| [" +
+              row.title +
+              "](" +
+              link +
+              "#lab-" +
+              row.id +
+              ") | " +
+              mae(row.rectangle.inkError) +
+              " | " +
+              mae(row.brush.inkError) +
+              " | " +
+              (row.rectangle.outsideChanges + row.brush.outsideChanges) +
+              " |",
+          );
+        }
+        lines.push(
+          "",
+          "These are four examples. JPEG and other lossy encoding can change pixels outside the repaired area.",
+          "",
+          "[Method](" +
+            link +
+            "#method) · [Results CSV](" +
+            absoluteSiteUrl("/lab/metrics.csv") +
+            ") · [Images and masks ZIP](" +
+            absoluteSiteUrl("/lab/repair-test.zip") +
+            ")",
+          "",
+        );
+      }
+      for (const entry of page.faq ?? []) lines.push("### " + entry.question, "", entry.answer, "");
+      return lines.join("\n");
+    }),
+  );
+  return new Response(
+    ["# " + siteConfig.brandName, "", "> " + siteConfig.description, "", ...pages].join("\n"),
+    { headers: { "content-type": "text/plain; charset=utf-8" } },
+  );
 }

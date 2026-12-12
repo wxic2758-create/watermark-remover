@@ -4,7 +4,11 @@ import type { Route, SiteConfig } from "../../lib/site-config";
 
 import type { PageContent } from "../../lib/content";
 
+import { Guide } from "./Guide";
+import Lab from "./Lab";
 import Home from "./Home";
+import { ChallengeLink } from "../studio/Share";
+import { Frame } from "./Frame";
 import About from "./About";
 import Contact from "./Contact";
 import Pricing from "./Pricing";
@@ -23,10 +27,17 @@ export type NativeRouteProps = {
 
 export const nativeRoutes: Record<string, ComponentType<NativeRouteProps>> = {
   "/": Home,
+  "/spot-the-stamp/": (p) => (
+    <Frame {...p}>
+      <ChallengeLink standalone />
+    </Frame>
+  ),
+  "/batch-watermark-remover/": Guide,
+  "/remove-date-stamp/": Guide,
+  "/repair-lab/": Lab,
   "/about/": About,
   "/contact/": Contact,
   "/pricing/": Pricing,
   "/privacy/": Privacy,
   "/terms/": Terms,
 };
-

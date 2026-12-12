@@ -1,0 +1,66 @@
+{
+  "title": "How to Remove a Date Stamp from a Photo for Free",
+  "description": "Learn how to remove visible camera dates from photos, select individual digits and their shadows, and save a full-size copy in your browser.",
+  "h1": "Remove a date stamp from a photo",
+  "heroText": "A small camera timestamp often sits near a busy edge. Keep the original file as a record of the date and work on a copy.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "visible",
+      "title": "Check which date you see",
+      "body": "Open the image in the editor. If the date disappears, it might be a label your photo viewer shows from metadata. You only need a pixel repair for numbers visible in the image itself."
+    },
+    {
+      "id": "corners",
+      "title": "Try Find corner text",
+      "body": "With no selection, choose Find corner text to look for a short horizontal line near any corner. The editor suggests one area and waits for you to check it. Clear the selection or undo if it picked the wrong text. This works best on high-contrast dates."
+    },
+    {
+      "id": "select",
+      "title": "Follow the digits",
+      "body": "Draw a rectangle around one line with a little room for the shadows. Choose Trace text in box to select high-contrast digits. Check the orange area. Undo restores the rectangle if the trace misses faint details. On grass or fabric, finish tricky edges with a small brush."
+    },
+    {
+      "id": "review",
+      "title": "See what changed",
+      "body": "Use the change map to see the affected pixels before compression. If the repair touches an important edge, edit the selection and erase that part."
+    },
+    {
+      "id": "format",
+      "title": "Keep a separate copy",
+      "body": "Use PNG for a lossless export. A canvas export can drop embedded metadata, including the capture date. If the date matters for your archive, keep your original file."
+    },
+    {
+      "id": "more",
+      "title": "One trip, many photos",
+      "body": "For several pictures from the same camera, group horizontal and vertical frames separately. Save the first selection, then apply it to a matching set. Check every result before sharing."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Remove a date stamp from a photo",
+    "url": "https://watermarkremovernow.com/remove-date-stamp/",
+    "mainEntityOfPage": "https://watermarkremovernow.com/remove-date-stamp/",
+    "description": "Remove visible camera dates from your photos. See how to brush around numbers, handle shadows and keep the original image dimensions.",
+    "author": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "image": "https://watermarkremovernow.com/samples/van.webp",
+    "inLanguage": "en",
+    "dateModified": "2026-12-12"
+  },
+  "hero": {
+    "src": "/share-date.jpg",
+    "alt": "A date stamp on an alpine lake photograph."
+  }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190" height="96" viewBox="0 0 190 96">
+ <g fill="#fff" transform="translate(9,30)">
+ <path fill-rule="evenodd" d="M14 2 27 9.5V25l-13 7-13-7V9.5ZM4 11.4v11.8l10 5.6 10-5.6V11.4L14 5.5Z"/>
+ <circle cx="14" cy="17" r="5.8"/>
+ <text x="34" y="24.4" font-size="22" letter-spacing="-.7" font-family="Arial, sans-serif" font-weight="700">Watermark</text>
+ </g>
+</svg>

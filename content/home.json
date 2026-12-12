@@ -1,148 +1,104 @@
 {
-  "title": "Free Watermark Remover for Photos",
-  "description": "Use a free watermark remover to repair one photo at a time. Your image stays in your browser, and no account is needed.",
-  "h1": "Dewatermark、Watermark Remover for Photos",
-  "heroText": "This free watermark remover edits one photo at a time in your browser without uploading it or asking you to sign in. Use it only on images you own or have permission to edit, including permission to remove the mark.",
-  "ctas": [
-    {
-      "label": "Open a photo",
-      "href": "/#editor",
-      "primary": true
-    }
-  ],
+  "title": "Free Watermark Remover for Photos | WatermarkRemoverNow",
+  "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
+  "h1": "Remove watermarks",
+  "heroText": "Brush away text, logos and date stamps. Edit photos for free without uploading them.",
+  "ctas": [],
   "sections": [
     {
-      "id": "workflow",
-      "title": "From photo to PNG",
-      "body": "Keep the source file unchanged so you can compare it with the export later.",
+      "id": "how-it-works",
+      "title": "How to remove a watermark",
+      "body": "",
       "steps": [
         {
-          "title": "Open your file",
-          "body": "Choose a JPEG or PNG from your device. If the picture was taken sideways and has orientation information, judge the area to repair in the displayed orientation. See the [browser image decoding reference](https://developer.mozilla.org/en-US/docs/Web/API/WorkerGlobalScope/createImageBitmap)."
+          "title": "Open a photo",
+          "body": "Choose, drop or paste a photo. Use JPG, PNG, WebP or a supported still AVIF. Only edit images and marks you have permission to change."
         },
         {
-          "title": "Mark and preview",
-          "body": "Paint a brush mask over the unwanted mark, including any faint outline. The preview shows how the area looks when filled using nearby pixels; inspect it before committing to the export."
+          "title": "Mark the area",
+          "body": "Brush over a mark or box a line of text. Try Trace text in box for sharp letters. Use the eraser to protect nearby details."
         },
         {
-          "title": "Save the repair",
-          "body": "Save a full-size PNG at the original dimensions as oriented on screen. Open the downloaded file separately if you want to check the copy you will actually use."
+          "title": "Review and save",
+          "body": "Select Remove and open Compare. Drag the divider, inspect the change map and download a full-size copy."
         }
       ]
     },
     {
-      "id": "worked-example",
-      "title": "An old shop stamp",
-      "body": "Suppose you own a set of catalog photos with a retired shop stamp in the corner. Start with a photo where the stamp sits entirely on a plain backdrop.",
-      "steps": [
-        {
-          "title": "Check the corner",
-          "body": "Compare before and after at the size a buyer will see. Look for a remaining letter shape or a patch that seems unusually light or dark against the rest of the backdrop."
-        },
-        {
-          "title": "Check the product edge",
-          "body": "Look where the object meets the backdrop. A patch that seems fine on its own can still be distracting if the outline nearby no longer reads clearly."
-        },
-        {
-          "title": "Decide how to finish",
-          "body": "If several photos need the same repair settings, see [batch editing plans](/pricing/) for a single ZIP download after your plan is checked."
-        }
-      ]
+      "id": "batch",
+      "title": "One mark, a whole album",
+      "body": "Select a mark once and check its position across your photos. For dates that change from frame to frame, try Find per photo. Review the results and download a single ZIP."
     },
     {
-      "id": "limits",
-      "title": "Where repairs show",
-      "body": "Image inpainting estimates a fill rather than recovering the original pixels. The [inpainting reference](https://docs.opencv.org/4.x/df/d3d/tutorial_py_inpainting.html) explains why the surrounding area matters.",
-      "items": [
-        {
-          "title": "Pattern breaks",
-          "body": "On complex backgrounds like woven fabric or brickwork, look for repeated lines that stop abruptly or no longer line up across the edited area. See [how image repair works](/about/)."
-        },
-        {
-          "title": "Missing detail",
-          "body": "A broad stamp across a product label can cover lettering or a seam that nearby pixels cannot supply. If that detail is important to a buyer, use a clean source photo instead."
-        },
-        {
-          "title": "Device limits",
-          "body": "If your browser cannot open a file, try another copy. For information about what happens to images and masks during local processing, read the [privacy policy](/privacy/)."
-        }
-      ]
+      "id": "evidence",
+      "title": "See what changed",
+      "body": "Use the change map to see the affected pixels before compression. If the repair touches an important edge, edit the selection and erase that part."
     },
     {
-      "id": "back-to-editor",
-      "title": "Ready to repair your photo?",
-      "body": "Start with the photo you want to keep."
+      "id": "challenge",
+      "title": "Spot the stamp",
+      "body": "Find the tiny sparkle in a photo and tap to erase it. Can a friend beat your time?"
     }
   ],
   "faq": [
     {
-      "question": "Can I upload a link instead of opening a file?",
-      "answer": "No. Save a copy you have permission to edit to your device first."
+      "question": "Do my photos leave my device?",
+      "answer": "No. Your browser fills the selection using nearby textures. Shared links open public samples. You choose whether to share a separate comparison card with your photos."
     },
     {
-      "question": "Can I save the repaired photo as a JPEG?",
-      "answer": "No. Even if the original is a JPEG, the download is not saved in that format."
+      "question": "Is the full-size download free?",
+      "answer": "Yes. No account, credits or added watermark. Use PNG for a lossless copy. JPEG and WebP can change fine detail. JPEG replaces transparency with white. WebP export depends on your browser."
     },
     {
-      "question": "Does a batch apply the same mask to every photo?",
-      "answer": "No. Mark the area to repair on each photo so the edit follows where the stamp actually sits."
+      "question": "Can it find a watermark automatically?",
+      "answer": "Use Find corner text to suggest one line of high-contrast text, such as a camera date near a corner. Check the orange preview before you select Remove. For faint, tilted or repeated marks, use the brush or box a single line and choose Trace text in box."
     },
     {
-      "question": "Can I repair two separate marks in the same photo?",
-      "answer": "Yes. Mark both areas before you preview the repair."
+      "question": "Which images work best?",
+      "answer": "Small marks on open sky, walls or repeating textures work best. Hidden details are estimates. For faces, seams or lettering, zoom in and repair small areas separately."
+    },
+    {
+      "question": "Can I repair several photos at once?",
+      "answer": "Yes. Choose up to 12 photos, mark the first and select Apply to batch. Check the previews or try Find per photo for different dates. Only repaired photos go into the ZIP."
+    },
+    {
+      "question": "What are the file limits?",
+      "answer": "Open JPG, PNG, WebP and, in compatible browsers, still AVIF. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on the longest side. On smaller devices, try fewer photos at a time."
+    },
+    {
+      "question": "How was the camper demo made?",
+      "answer": "We added a repeated watermark to a generated photo and used its exact shape as the selection. The slider shows compressed previews. Open the camper sample to run the same repair on your device. Your own selection and the background affect the result."
     }
   ],
   "schema": {
     "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "SoftwareApplication",
-        "name": "watermark remover",
-        "url": "https://site.example/",
-        "applicationCategory": "MultimediaApplication",
-        "offers": {
-          "@type": "Offer",
-          "price": 0,
-          "priceCurrency": "USD"
-        }
-      },
-      {
-        "@type": "FAQPage",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Can I upload a link instead of opening a file?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. Save a copy you have permission to edit to your device first."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I save the repaired photo as a JPEG?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. Even if the original is a JPEG, the download is not saved in that format."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Does a batch apply the same mask to every photo?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. Mark the area to repair on each photo so the edit follows where the stamp actually sits."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I repair two separate marks in the same photo?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Mark both areas before you preview the repair."
-            }
-          }
-        ]
-      }
-    ]
+    "@type": "WebApplication",
+    "@id": "https://watermarkremovernow.com/#editor",
+    "name": "WatermarkRemoverNow",
+    "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
+    "url": "https://watermarkremovernow.com/",
+    "inLanguage": "en",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "JavaScript, HTML Canvas and a current browser",
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "featureList": [
+      "Local brush and rectangle repair",
+      "Local suggestions for high-contrast corner text",
+      "Trace high-contrast lettering inside a rectangle",
+      "Original-size PNG and JPEG downloads",
+      "WebP export in compatible browsers",
+      "Reusable selections and batch ZIP export",
+      "Changed pixel map"
+    ],
+    "publisher": {
+      "@id": "https://watermarkremovernow.com/#organization"
+    },
+    "image": "https://watermarkremovernow.com/share.jpg"
   }
 }

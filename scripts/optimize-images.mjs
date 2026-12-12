@@ -155,7 +155,7 @@ console.log(`optimize-images: ${Object.keys(sorted).length} images, ${variantCou
 // SVG logo from every page while it had a dozen pictures (2026-11-25). The
 // card is cut from the site's share image (lib/site-config.json ogImage)
 // with sharp's attention crop; a site with no raster picture at all gets its
-// own logo drawn on its own background colour. One card, named by its
+// own logo drawn on its own background colour. Each card is named by its
 // digest and re-cut only when its source or background changes; the source
 // itself is never rewritten.
 const SHARE_CARDS_PATH = join("lib", "share-images.json");
@@ -241,6 +241,14 @@ if (sharp) {
     } catch (error) {
       console.warn(`optimize-images: no share card from ${src}: ${error?.message ?? error}`);
     }
+  }
+  // A challenge or a tutorial should keep its own invitation artwork.
+  for (const {contentKey} of config?.routes ?? []) {
+    const page = await readJson(join("content", contentKey + ".json"));
+    const src = page?.hero?.src;
+    if (!src || shareCards[src] || !SHARE_RASTER.test(src)) continue;
+    const cut = await cutShareCard(src, background, previous);
+    if (cut) shareCards[src] = cut.card;
   }
 }
 await writeFile(SHARE_CARDS_PATH, `${JSON.stringify(shareCards, null, 2)}\n`);

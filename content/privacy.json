@@ -1,66 +1,29 @@
 {
-  "title": "Privacy Policy for the Photo Editor — Image editor privacy",
-  "description": "See what stays on your device and what information is used to run paid accounts and billing.",
-  "h1": "Privacy Policy",
-  "heroText": "This policy covers photo edits, service records and paid accounts.",
+  "title": "Privacy | WatermarkRemoverNow",
+  "description": "Learn what stays in your browser, how sharing works and how to contact us about information you submit.",
+  "h1": "Privacy policy",
+  "heroText": "Editing runs on your device. Closing the tab clears the working session. Saved selections store only their shape in this browser. You can delete them in the editor.",
   "ctas": [],
   "sections": [
     {
-      "id": "photos",
-      "title": "Your photo files",
-      "body": "Your images, masks, previews and exports stay in your browser, including during paid batch editing. Working copies are held in memory until you replace them, reset the editor or leave the tab; downloaded files are yours to manage."
+      "id": "files",
+      "title": "Files and exports",
+      "body": "Photos, masks, previews and downloads are processed locally. A shared challenge link refers to a public sample and may include a completion time. Your photo and filename are excluded. A comparison card includes both images and goes to the destination you choose."
     },
     {
-      "id": "account",
-      "title": "Paid account records",
-      "body": "Paid use requires sign-in so the service can check your plan and batch allowance. The payment provider handles card details; the site receives payment references for billing, tax, refunds and disputes.",
-      "items": [
-        {
-          "title": "Retention",
-          "body": "Account information is kept until deletion except where needed for billing or disputes. Payment records may be kept longer to reconcile charges or meet legal requirements."
-        }
-      ]
+      "id": "logs",
+      "title": "Site data",
+      "body": "Hosting logs and Google Analytics help us understand visits and tool usage. We exclude photos, selections and filenames from analytics. We store your email and message if you contact us. Use the form to request deletion."
     },
     {
-      "id": "service",
-      "title": "Service records and storage",
-      "body": "The site counts page views and interactions in aggregate without identifiers or analytics storage on your device. Sign-in and checkout may use storage needed to complete those tasks.",
-      "items": [
-        {
-          "title": "Diagnostics",
-          "body": "Service logs help diagnose faults and protect the service and do not include photos, filenames or masks."
-        }
-      ]
+      "id": "local",
+      "title": "Browser storage",
+      "body": "A saved selection stays on this device until you delete it or clear site data. Site analytics may use browser cookies. Blocking analytics does not affect editing or downloads."
     },
     {
-      "id": "requests",
-      "title": "Support and privacy requests",
-      "body": "When you send a message through the [contact form](/contact/), the site keeps your name, email and message to respond. Use the same form to request access, correction or deletion, and include the email tied to your account if you have one.",
-      "items": [
-        {
-          "title": "Billing terms",
-          "body": "For payment and cancellation information, read the [terms of use](/terms/)."
-        }
-      ]
-    },
-    {
-      "id": "your-files",
-      "title": "Your Files",
-      "body": "Processing that runs on your device uploads no file. The site records only an anonymous summary of each job (such as its length, format and whether it succeeded), never a file's content or name."
+      "id": "messages",
+      "title": "Support requests",
+      "body": "We use your email to reply and temporarily limit repeated requests to the contact form. To access, correct or delete a message, contact us using the same email address."
     }
-  ],
-  "schema": {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Article",
-        "headline": "Privacy Policy",
-        "url": "https://site.example/privacy/",
-        "author": {
-          "@type": "Organization",
-          "name": "watermark remover"
-        }
-      }
-    ]
-  }
+  ]
 }

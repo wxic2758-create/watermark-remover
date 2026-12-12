@@ -1,3 +1,119 @@
-import {renderCopy} from './renderCopy';
-import type {NativeRouteProps} from './registry';import type {ReactNode} from 'react';import {SiteHeader,SiteFooter} from '../site/SiteChrome';import {Container} from '../Layout';import {uiStringsFor} from '@/lib/ui-strings';import {isPreviewDeployment} from '@/lib/site-config';
-export function Frame({route,config,content,children}:NativeRouteProps&{children?:ReactNode}){const t=uiStringsFor(config.language);const rawGa4=config.analyticsTags?.ga4?.trim();const ga4Id=!isPreviewDeployment()&&rawGa4&&/^G-[A-Z0-9]+$/.test(rawGa4)?rawGa4:null;return <><SiteHeader config={config} path={route.path}/><main id="main-content" data-route={route.path}><Container><h1>{content.h1}</h1><p className="lead">{renderCopy(content.heroText)}</p>{children}{content.sections.map(s=><section className="story" id={s.id} key={s.id}><h2>{s.title}</h2><p>{renderCopy(s.body)}</p>{s.image&&<figure><img src={s.image.src} alt={s.image.alt}/><figcaption>{s.image.caption}</figcaption></figure>}{(s.items||s.steps)?.map(i=><article key={i.title+i.body}><h3>{i.title}</h3><p>{renderCopy(i.body)}</p></article>)}{s.table&&<div className="tableWrap"><table><caption>{s.table.caption}</caption><thead><tr>{s.table.columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{s.table.rows.map((r,i)=><tr key={i}>{r.cells.map((c,j)=><td key={j}>{c}</td>)}</tr>)}</tbody></table></div>}</section>)}{content.faq?.map(f=><details key={f.question}><summary>{f.question}</summary><p>{renderCopy(f.answer)}</p></details>)}<p><a href={route.path==='/'?'#editor':'/#editor'}>{content.ctas[0]?.label||t.openEditor}</a></p></Container></main><SiteFooter config={config}/>{ga4Id&&<><script async src={`https://www.googletagmanager.com/gtag/js?id=${ga4Id}`}/><script dangerouslySetInnerHTML={{__html:`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${ga4Id}');`}}/></>}</>}
+import type { NativeRouteProps } from "./registry";
+import type { ReactNode } from "react";
+import { SiteHeader, SiteFooter } from "../site/SiteChrome";
+import { isPreviewDeployment } from "@/lib/site-config";
+import { ArrowLeft, ArrowUpRight, Plus, ImagePlus } from "lucide-react";
+import { renderCopy } from "./renderCopy";
+
+export function Questions({ faq }: { faq: NativeRouteProps["content"]["faq"] }) {
+  if (!faq?.length) return null;
+  return (
+    <section className="faq wrap" id="faq">
+      <div>
+        <h2>
+          Frequently asked
+          <br /> questions
+        </h2>
+        <p>
+          Still curious?{" "}
+          <a href="/contact/">
+            Get in touch <ArrowUpRight size={16} />
+          </a>
+        </p>
+      </div>
+      <div>
+        {faq.map((item) => (
+          <details key={item.question}>
+            <summary>
+              {item.question}
+              <Plus size={21} />
+            </summary>
+            <p>{item.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Frame({ route, config, content, children }: NativeRouteProps & { children?: ReactNode }) {
+  const raw = config.analyticsTags?.ga4?.trim();
+  const ga4 = !isPreviewDeployment() && raw && /^G-[A-Z0-9]+$/.test(raw) ? raw : null;
+  const fullScreen = route.path === "/" || route.path === "/spot-the-stamp/";
+  const guide = /^\/(batch-watermark-remover|remove-date-stamp|repair-lab)\/$/.test(route.path);
+  const isLab = route.path === "/repair-lab/";
+  const interactive = guide && !isLab;
+  return (
+    <>
+      <SiteHeader path={route.path} />
+      <main id="main-content" data-route={route.path}>
+        {fullScreen ? (
+          children
+        ) : (
+          <>
+            {interactive && children}
+            <article
+              className={
+                "wrap document" +
+                (guide ? " guide" : "") +
+                (isLab ? " is-lab" : "") +
+                (interactive ? " instructions" : "")
+              }
+            >
+              {!interactive && (
+                <>
+                  <a href="/" className="back-link">
+                    <ArrowLeft size={16} /> Photo editor
+                  </a>
+                  <h1>{content.h1}</h1>
+                  <p className="doc-lead">{content.heroText}</p>
+                  {children}
+                </>
+              )}
+              {content.sections.map((s) => (
+                <section id={s.id} key={s.id}>
+                  <h2>{s.title}</h2>
+                  <p>{renderCopy(s.body)}</p>
+                </section>
+              ))}
+              {route.path !== "/contact/" && (
+                <div className="doc-actions">
+                  <a className="button primary" href={interactive ? "#editor" : "/#editor"}>
+                    <ImagePlus size={20} />
+                    Open editor
+                  </a>
+                  <a href={guide && !isLab ? "/repair-lab/" : "/contact/"} className="text-link">
+                    {guide && !isLab ? "See repair tests" : "Contact us"}
+                    <ArrowUpRight size={16} />
+                  </a>
+                </div>
+              )}
+            </article>
+            <Questions faq={content.faq} />
+          </>
+        )}
+      </main>
+      <SiteFooter />
+      {/* The Google tag may create the first page view on the js command.
+          Set the safe URL fields globally before initialization as well. */}
+      {ga4 && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if(location.hostname==='watermarkremovernow.com' && !navigator.globalPrivacyControl){
+     window.dataLayer=window.dataLayer||[];
+     window.gtag=function(){window.dataLayer.push(arguments)};
+     const fields={page_location:location.origin+location.pathname,page_referrer:document.referrer.split(/[?#]/)[0],allow_google_signals:false,allow_ad_personalization_signals:false};
+     gtag('set',fields);
+     gtag('js',new Date());
+     gtag('config','${ga4}',fields);
+     const analytics=document.createElement('script');
+     analytics.async=true;
+     analytics.src='https://www.googletagmanager.com/gtag/js?id=${ga4}';
+     document.head.appendChild(analytics);
+   }`,
+          }}
+        />
+      )}
+    </>
+  );
+}

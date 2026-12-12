@@ -1,0 +1,38 @@
+{
+  "before": {
+    "408": "/preview/before-408.fcca2461ae.webp",
+    "704": "/preview/before-704.c91c0d71a7.webp",
+    "960": "/preview/before-960.51a555c7a5.webp"
+  },
+  "beforeAvif": {
+    "408": "/preview/before-408.afd68ce20f.avif",
+    "704": "/preview/before-704.e8a36cba34.avif",
+    "960": "/preview/before-960.bc49cf5016.avif",
+    "1280": "/preview/before-1280.9c94618450.avif"
+  },
+  "after": {
+    "408": "/preview/after-408.4b48823cfe.webp",
+    "704": "/preview/after-704.7c61f49db8.webp",
+    "960": "/preview/after-960.21f4e952dd.webp"
+  },
+  "afterAvif": {
+    "408": "/preview/after-408.ea8ed51e92.avif",
+    "704": "/preview/after-704.675467a557.avif",
+    "960": "/preview/after-960.921b2b7a60.avif",
+    "1280": "/preview/after-1280.12462a7379.avif"
+  },
+  "van": {
+    "416": "/preview/van-416.4afdfdd716.webp"
+  },
+  "summit": {
+    "416": "/preview/summit-416.0f3e853efd.webp",
+    "704": "/preview/summit-704.42742b0cbd.webp",
+    "960": "/preview/summit-960.667095327d.webp"
+  },
+  "pet": {
+    "416": "/preview/pet-416.8e790d2fcd.webp"
+  },
+  "studio": {
+    "416": "/preview/studio-416.ffa79fb013.webp"
+  }
+}

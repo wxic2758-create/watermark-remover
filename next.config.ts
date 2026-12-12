@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   output: "export",
   distDir: "dist",
   // Route contracts and canonical URLs are normalized to a trailing slash by
