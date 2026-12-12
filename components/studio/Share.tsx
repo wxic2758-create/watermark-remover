@@ -381,10 +381,18 @@ function GameModal({
   const start = useRef(0),
     [misses, miss] = useState(0);
   const target = useRef<HTMLButtonElement>(null);
+  const photo = useRef<HTMLImageElement>(null);
   const [index, setIndex] = useState(0);
   const pos = spots[id][index];
   const targetTime = id === sample ? score : undefined;
   const won = stage === "win" || stage === "share";
+  useEffect(() => {
+    // The exported challenge image can finish before its event handlers attach.
+    const image = photo.current;
+    if (!image?.complete) return;
+    ready(image.naturalWidth > 0);
+    error(image.naturalWidth === 0);
+  }, [id]);
   useEffect(() => {
     if (stage !== "seek") return;
     start.current = performance.now();
@@ -436,6 +444,7 @@ function GameModal({
       >
         <img
           key={id}
+          ref={photo}
           src={sampleUrl(id)}
           alt={t[id]}
           width="1280"

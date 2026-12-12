@@ -56,7 +56,7 @@ const assets = {
     return new Response(request.method === "HEAD" ? null : await readFile(path), { status, headers });
   },
 };
-export async function serve(port = 0, { DB, productionHeaders = false } = {}) {
+export async function serve(port = 0, { DB, productionHeaders = false, streamHome } = {}) {
   await stat(resolve(base, "index.html"));
   const server = createServer(async (req, res) => {
     try {
@@ -72,7 +72,9 @@ export async function serve(port = 0, { DB, productionHeaders = false } = {}) {
         CSP_SCRIPT_SRC: "enforce",
       });
       res.writeHead(response.status, Object.fromEntries(response.headers));
-      res.end(new Uint8Array(await response.arrayBuffer()));
+      const body = new Uint8Array(await response.arrayBuffer());
+      if (streamHome && url.pathname === "/" && req.method === "GET") await streamHome(res, body);
+      else res.end(body);
     } catch (e) {
       console.error(e.message);
       res.writeHead(500);

@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   output: "export",
   distDir: "dist",
+  serverExternalPackages: ["lightningcss"],
   // Route contracts and canonical URLs are normalized to a trailing slash by
   // the engine, so the exported file layout has to match them exactly.
   trailingSlash: true,

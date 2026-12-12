@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { transform } from "lightningcss";
 import { Frame, Questions } from "./Frame";
 import type { NativeRouteProps } from "./registry";
 import Editor from "./Editor";
@@ -5,12 +8,21 @@ import { ArrowRight, ArrowUpRight, Check, MousePointer2, Scan } from "lucide-rea
 import { SectionPhoto, StackPreview } from "../studio/Hero";
 import { ChallengeLink } from "../studio/Share";
 
+// Static export only. Send the header and native picker before the rest of
+// the CSS, without another request or a dependency on client-side scripts.
+const sectionStyles = transform({
+  filename: "sections.css",
+  code: readFileSync(join(process.cwd(), "app/sections.css")),
+  minify: true,
+}).code.toString();
+
 export default function Home(p: NativeRouteProps) {
   const [how, batch, evidence, challenge] = p.content.sections;
   return (
     <Frame {...p}>
       <Editor />
       <div className="below-editor">
+        <style>{sectionStyles}</style>
         <section className="wrap steps" id="how-it-works">
           <h2>{how.title}</h2>
           <div className="steps-row">

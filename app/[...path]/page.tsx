@@ -9,6 +9,7 @@ import {
 } from "@/lib/site-config";
 import { loadPageContent } from "@/lib/content-loader";
 import { PageRenderer } from "@/components/PageRenderer";
+import "@/app/sections.css";
 // The shared route registry also imports RepairLab on the homepage. Keep
 // its report styles out of the homepage's inlined styles.
 import "@/components/studio/lab.css";

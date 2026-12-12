@@ -1,10 +1,45 @@
-// Simulate a first visit where every request after the HTML stalls. The real
-// export, Worker headers and picker must work before any JS bundle can run.
+// Stall the HTML partway through the first visit, then hold every other
+// request. The real export and picker must work before any app bundle runs.
 import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { serve } from "./local-site.mjs";
 
-const { server, baseURL } = await serve(0, { productionHeaders: true });
+let resumeDocument;
+const { server, baseURL } = await serve(0, {
+  productionHeaders: true,
+  async streamHome(response, bytes) {
+    // Leave space in a 24 KiB flush for the CDN's analytics markup.
+    response.write(bytes.subarray(0, 24000));
+    await resumeDocument.promise;
+    response.end(bytes.subarray(24000));
+  },
+});
+
+async function challengeBeforeScripts(browser, unavailable) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const scripts = Promise.withResolvers();
+  try {
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.resourceType() === "script") await scripts.promise;
+      if (unavailable && request.url().includes("/samples/")) return route.abort();
+      return route.continue();
+    });
+    await page.goto(baseURL + "/spot-the-stamp/", { waitUntil: "commit" });
+    await page.waitForFunction(() => document.querySelector(".game-photo img")?.complete);
+    scripts.resolve();
+    if (unavailable) await page.locator("main [role=alert]").waitFor();
+    else {
+      await page.getByRole("button", { name: "Start challenge" }).click();
+      await page.getByRole("button", { name: "Remove hidden star" }).waitFor();
+    }
+  } finally {
+    scripts.resolve();
+    await page.close();
+  }
+}
+
 try {
   for (const engine of ["chromium", "webkit"]) {
     const browser = await launch(engine);
@@ -20,6 +55,7 @@ try {
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
+    resumeDocument = Promise.withResolvers();
     const { promise, resolve: release } = Promise.withResolvers();
     const stalled = new Set();
     await page.route("**/*", async (route) => {
@@ -44,16 +80,15 @@ try {
         end: performance.getEntriesByType("navigation")[0].responseEnd,
         paint: performance.getEntriesByName("first-contentful-paint")[0].startTime,
       }));
-      assert(stalled.has("script") && stalled.has("image"));
+      assert.equal(timing.end, 0);
       assert(await page.locator("h1").isVisible());
+      assert.equal(await picker.innerText(), "Choose photos");
       assert(await picker.evaluate((el) => el.getBoundingClientRect().bottom < innerHeight));
       assert.equal(await page.locator(".picker-wait").isVisible(), false);
-      const artwork = page.locator(".demo-photo picture, .sample-strip .thumb");
-      assert.equal(await artwork.count(), 6);
       assert(
-        await artwork.evaluateAll((layers) =>
-          layers.every((el) => getComputedStyle(el).backgroundImage.includes("data:image/webp")),
-        ),
+        await page
+          .locator(".hero")
+          .evaluate((el) => getComputedStyle(el, "::after").backgroundImage.includes("data:image/webp")),
       );
       if (!mobile) {
         await page.locator("#photo").focus();
@@ -65,18 +100,31 @@ try {
       ]);
       await choice.setFiles("public/samples/van-sm.webp");
       await page.locator(".picker-pending").waitFor();
+      resumeDocument.resolve();
+      await page.locator(".demo-photo picture").first().waitFor();
       assert(await page.locator(".picker-wait a").isVisible());
+      assert(stalled.has("script") && stalled.has("image"));
+      const artwork = page.locator(".demo-photo picture, .sample-strip .thumb");
+      assert.equal(await artwork.count(), 6);
+      assert(
+        await artwork.evaluateAll((layers) =>
+          layers.every((el) => getComputedStyle(el).backgroundImage.includes("data:image/webp")),
+        ),
+      );
       release();
       await page.locator("canvas[data-paint]").waitFor();
       assert.equal(await page.locator("#photo").evaluate((el) => el.files.length), 0);
       assert.deepEqual(errors, []);
+      await challengeBeforeScripts(browser, false);
+      await challengeBeforeScripts(browser, true);
       console.log(
         engine,
-        "paint with all subresources stalled",
-        Math.round(timing.paint - timing.end),
-        "ms from HTML completion. Early file selection opened in the editor.",
+        "paint from the first 24,000 bytes in",
+        Math.round(timing.paint),
+        "ms. Early file selection opened in the editor.",
       );
     } finally {
+      resumeDocument.resolve();
       release();
       await browser.close();
     }

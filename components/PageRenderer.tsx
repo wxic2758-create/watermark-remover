@@ -411,7 +411,6 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
         <meta name="twitter:description" content={pageDescription} />
         {ogImage ? <meta name="twitter:image" content={absoluteSiteUrl(ogImage)} /> : null}
         {ogImage ? <meta name="twitter:image:alt" content={ogImageAlt} /> : null}
-        {pageGraph ? <script type="application/ld+json">{JSON.stringify(pageGraph).replace(/</g, "\\u003c")}</script> : null}
         {/* PageRenderer owns <head>, so Next never injects app/globals.css.
             The page's whole look is the site's own: its recipe below and the
             styles its engineer writes. */}
@@ -422,6 +421,7 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
             notice, sign-in, checkout, analytics and ads are the site's own
             code (owner 2026-11-20); QA measures each outcome. */}
         {NativeInterior ? <NativeInterior route={route} content={content} config={pageConfig(renderConfig)} /> : null}
+        {pageGraph ? <script type="application/ld+json">{JSON.stringify(pageGraph).replace(/</g, "\\u003c")}</script> : null}
       </body>
     </html>
   );

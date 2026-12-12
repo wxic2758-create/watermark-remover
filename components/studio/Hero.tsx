@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import {
   Upload,
@@ -260,7 +260,7 @@ export function Hero({
   }, []);
   return (
     <>
-      <div className="hero wrap">
+      <div className="hero wrap" style={{ "--initial-photo": `url(${placeholders.van})` } as CSSProperties}>
         <div className="hero-copy">
           <h1>
             <span>
