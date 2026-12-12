@@ -6,8 +6,11 @@
   },
   "beforeAvif": {
     "408": "/preview/before-408.afd68ce20f.avif",
+    "612": "/preview/before-612.7161de9bba.avif",
     "704": "/preview/before-704.e8a36cba34.avif",
     "960": "/preview/before-960.bc49cf5016.avif",
+    "1080": "/preview/before-1080.cca3fa3816.avif",
+    "1168": "/preview/before-1168.02641ff52a.avif",
     "1280": "/preview/before-1280.9c94618450.avif"
   },
   "after": {
@@ -17,8 +20,11 @@
   },
   "afterAvif": {
     "408": "/preview/after-408.ea8ed51e92.avif",
+    "612": "/preview/after-612.bd70722c9d.avif",
     "704": "/preview/after-704.675467a557.avif",
     "960": "/preview/after-960.921b2b7a60.avif",
+    "1080": "/preview/after-1080.325d5893bd.avif",
+    "1168": "/preview/after-1168.edcf4a8302.avif",
     "1280": "/preview/after-1280.12462a7379.avif"
   },
   "van": {

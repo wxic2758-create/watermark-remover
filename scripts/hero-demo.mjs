@@ -90,7 +90,7 @@ async function load(name) {
 }
 
 if (!check) await makeInput();
-// Read the exact files the editor loads. With --check there is no dependency
+// Read the full reference input and selection. With --check there is no dependency
 // on the system font used to rasterize the brand overlay during generation.
 const input = await load("input.webp");
 const selection = await load("selection.png");
@@ -112,6 +112,15 @@ for (let i = 0; i < mask.length; i++) {
   }
 }
 assert(total > 0);
+// Only the pixels under the selection differ from samples/van.webp. Their
+// original RGB plus a binary alpha channel also carries the exact selection.
+const layer = Buffer.from(input);
+for (let i = 0; i < mask.length; i++) {
+  if (!mask[i]) layer.writeUInt32LE(0, i * 4);
+}
+const marks = await sharp(layer, { raw }).webp({ lossless: true, effort: 6 }).toBuffer();
+if (check) assert(marks.equals(await readFile(dir + "marks.webp")), "Stale camper layer");
+else await writeFile(dir + "marks.webp", marks);
 const start = performance.now();
 const result = await inpaintImageDataAsync(input, width, height, mask);
 const elapsed = performance.now() - start;

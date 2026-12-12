@@ -15,6 +15,38 @@ const { server, baseURL } = await serve(0, {
   },
 });
 
+async function comparisonDownloads(browser, width, scale) {
+  const page = await browser.newPage({
+    viewport: { width, height: width < 740 ? 844 : 900 },
+    deviceScaleFactor: scale,
+    isMobile: width < 740,
+  });
+  const images = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/(demo|preview)\/(before|after)/.test(path)) images.push(path);
+  });
+  try {
+    await page.goto(baseURL);
+    const layers = await page.locator(".demo-photo img").evaluateAll(async (imgs) =>
+      Promise.all(
+        imgs.map(async (img) => {
+          await img.decode();
+          return { path: new URL(img.currentSrc).pathname, target: img.width * devicePixelRatio };
+        }),
+      ),
+    );
+    assert.equal(layers.length, 2);
+    assert.deepEqual(images.sort(), layers.map((layer) => layer.path).sort(), "Redundant comparison requests");
+    for (const { path, target } of layers) {
+      const pixels = Number(path.match(/-(\d+)\./)?.[1]);
+      assert(pixels >= target && pixels <= target * 1.05, path + " for " + target + " display pixels");
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function challengeBeforeScripts(browser, unavailable) {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
@@ -117,6 +149,9 @@ try {
       assert.deepEqual(errors, []);
       await challengeBeforeScripts(browser, false);
       await challengeBeforeScripts(browser, true);
+      await comparisonDownloads(browser, 1440, 1);
+      await comparisonDownloads(browser, 390, 3);
+      await comparisonDownloads(browser, 430, 3);
       console.log(
         engine,
         "paint from the first 24,000 bytes in",

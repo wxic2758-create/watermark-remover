@@ -37,10 +37,14 @@ for (const [name, path] of Object.entries({
   previews[name] = out;
   if (demo) {
     const avif = {};
-    for (const width of [408, 704, 960, 1280]) {
+    // Match the 612px desktop slot and common 3x phones without lowering
+    // quality or removing the full-width option for larger displays.
+    for (const width of [408, 612, 704, 960, 1080, 1168, 1280]) {
+      // Keep existing content hashes and long-lived browser cache entries.
+      const effort = [612, 1080, 1168].includes(width) ? 8 : 5;
       const data = await sharp(source)
         .resize({ width })
-        .avif({ quality: width >= 960 ? 61 : 55, effort: 5, chromaSubsampling: "4:2:0" })
+        .avif({ quality: width >= 960 ? 61 : 55, effort, chromaSubsampling: "4:2:0" })
         .toBuffer();
       const digest = createHash("sha256").update(data).digest("hex").slice(0, 10);
       const url = "/preview/" + name + "-" + width + "." + digest + ".avif";

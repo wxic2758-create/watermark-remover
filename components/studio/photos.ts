@@ -229,11 +229,17 @@ export async function openLab(id: Sample) {
 
 export async function openSample(id: Sample, date = false) {
   if (id === "van" && !date) {
-    const [base, selection] = await Promise.all([fetch("/demo/input.webp"), fetch("/demo/selection.png")]);
-    if (!base.ok || !selection.ok) throw Error("offline");
-    const shot = await openFile(await base.blob(), "camper.webp", id);
-    const c = await decode(await selection.blob());
+    // Rebuild the same lossless demo input from the shared photo and only
+    // the marked pixels. The layer's alpha is the original binary selection.
+    const [base, layer] = await Promise.all([fetch(sampleUrl(id)), fetch("/demo/marks.webp")]);
+    if (!base.ok || !layer.ok) throw Error("offline");
+    const original = await decode(await base.blob());
+    let c: HTMLCanvasElement | undefined;
     try {
+      c = await decode(await layer.blob());
+      if (c.width !== original.width || c.height !== original.height) throw Error("invalid");
+      original.getContext("2d")!.drawImage(c, 0, 0);
+      const shot = await openFile(await encode(original, "png"), "camper.webp", id);
       const alpha = c
         .getContext("2d", { willReadFrequently: true })!
         .getImageData(0, 0, c.width, c.height).data;
@@ -248,6 +254,7 @@ export async function openSample(id: Sample, date = false) {
       shot.past = [[]];
       return shot;
     } finally {
+      release(original);
       release(c);
     }
   }

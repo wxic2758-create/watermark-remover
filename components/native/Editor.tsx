@@ -46,6 +46,8 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
       loading(true);
       say("");
       try {
+        // Fetch the editor alongside the selected photo, never on a landing-only visit.
+        void import("../studio/Workbench").catch(() => {});
         const { openFile, openSample, openLab, errorText, readSelection } = await import("../studio/photos");
         const next: Shot[] = [];
         const errors = new Set<string>();

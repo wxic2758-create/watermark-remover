@@ -312,7 +312,7 @@ export function Hero({
                   height="49"
                   src={sampleUrl(s, true)}
                   alt=""
-                  loading="lazy"
+                  loading="eager"
                   fetchPriority="low"
                 />
                 <ArrowUpRight size={16} />

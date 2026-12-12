@@ -161,6 +161,30 @@ async function suite(browser, engine) {
     return page;
   };
   try {
+    const camper = await fresh();
+    const downloads = [];
+    camper.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (/^\/(demo|samples)\//.test(path)) downloads.push(path);
+    });
+    await camper.locator("[data-sample=van]").click();
+    await camper.locator("canvas[data-paint]").waitFor();
+    for (const [selector, source] of [
+      [".image-layer canvas", "input.webp"],
+      ["canvas[data-paint]", "selection.png"],
+    ]) {
+      const png = await camper.locator(selector).evaluate((c) => c.toDataURL().split(",")[1]);
+      const pixels = (image) => {
+        const decoded = sharp(image).ensureAlpha();
+        // The mask records membership in alpha. Palette RGB under zero alpha is unspecified.
+        return (source === "selection.png" ? decoded.extractChannel("alpha") : decoded).raw().toBuffer();
+      };
+      const actual = await pixels(Buffer.from(png, "base64"));
+      const expected = await pixels("public/demo/" + source);
+      assert(actual.equals(expected), "The editor must preserve every pixel of " + source);
+    }
+    assert(!downloads.includes("/demo/input.webp"), "Full-size lossless demo downloaded");
+    await camper.close();
     await sampleContracts(fresh);
     console.log(engine, "single and batch acceptance fixtures passed");
     const page = await fresh();
