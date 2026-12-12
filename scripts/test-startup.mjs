@@ -47,6 +47,40 @@ async function comparisonDownloads(browser, width, scale) {
   }
 }
 
+async function batchDownloads(browser) {
+  const page = await browser.newPage();
+  const gate = Promise.withResolvers();
+  const started = [];
+  const paths = ["/samples/pet.webp", "/samples/summit.webp", "/samples/van.webp"];
+  try {
+    await page.goto(baseURL);
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (paths.includes(new URL(request.url()).pathname) || request.resourceType() === "script") {
+        await gate.promise;
+      }
+      return route.continue();
+    });
+    // The three full-size images must start even with the editor scripts
+    // and the preceding images still in flight.
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (paths.includes(path)) started.push(path);
+    });
+    await Promise.all([
+      ...paths.map((path) => page.waitForRequest(new URL(path, baseURL).href, { timeout: 4000 })),
+      page.locator('a[href="#demo=batch"]').click(),
+    ]);
+    assert.deepEqual(started.sort(), paths);
+    gate.resolve();
+    await page.locator(".film button:nth-child(3)").waitFor({ timeout: 6000 });
+    assert.equal(started.length, 3);
+  } finally {
+    gate.resolve();
+    await page.close();
+  }
+}
+
 async function challengeBeforeScripts(browser, unavailable) {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
@@ -152,6 +186,7 @@ try {
       await comparisonDownloads(browser, 1440, 1);
       await comparisonDownloads(browser, 390, 3);
       await comparisonDownloads(browser, 430, 3);
+      await batchDownloads(browser);
       console.log(
         engine,
         "paint from the first 24,000 bytes in",

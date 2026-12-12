@@ -1,5 +1,5 @@
 import { decode, encode, repair, type Format } from "@/lib/repair";
-import { sampleUrl, selectionKey, type Sample } from "./events";
+import { selectionKey, type Sample } from "./events";
 import { copy as t } from "@/lib/ui-strings";
 import { traceText } from "@/lib/repair/trace";
 import { findCornerText } from "@/lib/repair/detect";
@@ -227,16 +227,16 @@ export async function openLab(id: Sample) {
   return { ...shot, lab: id, marks: [labBox()], past: [[]] };
 }
 
-export async function openSample(id: Sample, date = false) {
-  if (id === "van" && !date) {
+export type SampleInput = { id: Sample; file: Blob; layer: Blob | null; date: boolean };
+
+export async function openSample({ id, file, layer, date }: SampleInput) {
+  if (layer) {
     // Rebuild the same lossless demo input from the shared photo and only
     // the marked pixels. The layer's alpha is the original binary selection.
-    const [base, layer] = await Promise.all([fetch(sampleUrl(id)), fetch("/demo/marks.webp")]);
-    if (!base.ok || !layer.ok) throw Error("offline");
-    const original = await decode(await base.blob());
+    const original = await decode(file);
     let c: HTMLCanvasElement | undefined;
     try {
-      c = await decode(await layer.blob());
+      c = await decode(layer);
       if (c.width !== original.width || c.height !== original.height) throw Error("invalid");
       original.getContext("2d")!.drawImage(c, 0, 0);
       const shot = await openFile(await encode(original, "png"), "camper.webp", id);
@@ -258,9 +258,7 @@ export async function openSample(id: Sample, date = false) {
       release(c);
     }
   }
-  const res = await fetch(sampleUrl(id));
-  if (!res.ok) throw Error("offline");
-  return openFile(await res.blob(), id + ".png", id, date ? "date" : "logo");
+  return openFile(file, id + ".png", id, date ? "date" : "logo");
 }
 
 export function drawStroke(c: HTMLCanvasElement, m: Stroke) {

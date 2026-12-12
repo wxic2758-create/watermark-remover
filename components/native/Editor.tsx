@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Images } from "lucide-react";
 import { Hero, GuideHero, type GuideIntro } from "../studio/Hero";
 import { copy as t } from "@/lib/ui-strings";
-import { isSample, track, type Sample } from "../studio/events";
-import type { Shot } from "../studio/photos";
+import { isSample, sampleUrl, track, type Sample } from "../studio/events";
+import type { SampleInput, Shot } from "../studio/photos";
 
-const Workbench = dynamic(() => import("../studio/Workbench"), {
+const loadWorkbench = () => import("../studio/Workbench");
+const Workbench = dynamic(loadWorkbench, {
   ssr: false,
   loading: () => (
     <div className="wrap loading-room" role="status">
@@ -19,6 +20,29 @@ type LabDemo = `lab-${Sample}`;
 type Demo = Sample | "batch" | "date" | LabDemo;
 const isLab = (s: unknown): s is LabDemo =>
   typeof s === "string" && s.startsWith("lab-") && isSample(s.slice(4));
+
+async function download(path: string) {
+  const response = await fetch(path);
+  if (!response.ok) throw Error("offline");
+  return response.blob();
+}
+
+// Only an explicit sample choice starts these requests. Download the three
+// batch inputs together, but keep their full-size decodes ordered and serial.
+function sampleInputs(choice: Sample | "batch" | "date"): Promise<SampleInput[]> {
+  const date = choice === "batch" || choice === "date";
+  const ids: Sample[] = choice === "batch" ? ["van", "summit", "pet"] : [choice === "date" ? "summit" : choice];
+  return Promise.all(
+    ids.map(async (id) => {
+      const [file, layer] = await Promise.all([
+        download(sampleUrl(id)),
+        choice === "van" ? download("/demo/marks.webp") : null,
+      ]);
+      return { id, file, layer, date };
+    }),
+  );
+}
+
 export default function Editor({ guide }: { guide?: GuideIntro }) {
   const input = useRef<HTMLInputElement>(null);
   const reuse = useRef(false);
@@ -47,18 +71,20 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
       say("");
       try {
         // Fetch the editor alongside the selected photo, never on a landing-only visit.
-        void import("../studio/Workbench").catch(() => {});
-        const { openFile, openSample, openLab, errorText, readSelection } = await import("../studio/photos");
+        void loadWorkbench().catch(() => {});
+        const [{ openFile, openSample, openLab, errorText, readSelection }, inputs] = await Promise.all([
+          import("../studio/photos"),
+          typeof files === "string" && !isLab(files) ? sampleInputs(files) : [],
+        ]);
         const next: Shot[] = [];
         const errors = new Set<string>();
         if (typeof files === "string") {
-          if (files === "batch") {
-            for (const id of ["van", "summit", "pet"] as const) next.push(await openSample(id, true));
-          } else if (files === "date") next.push(await openSample("summit", true));
-          else if (isLab(files)) {
+          if (isLab(files)) {
             next.push(await openLab(files.slice(4) as Sample));
             track("lab_open");
-          } else next.push(await openSample(files));
+          } else {
+            for (const input of inputs) next.push(await openSample(input));
+          }
         } else {
           for (const file of files) {
             try {
