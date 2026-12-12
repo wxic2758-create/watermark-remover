@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Images } from "lucide-react";
 import { Hero, GuideHero, type GuideIntro } from "../studio/Hero";
 import { copy as t } from "@/lib/ui-strings";
@@ -21,15 +21,17 @@ type Demo = Sample | "batch" | "date" | LabDemo;
 const isLab = (s: unknown): s is LabDemo =>
   typeof s === "string" && s.startsWith("lab-") && isSample(s.slice(4));
 
-async function download(path: string) {
-  const response = await fetch(path);
-  if (!response.ok) throw Error("offline");
-  return response.blob();
-}
+type EarlyRequests = Map<string, Promise<Response | null>>;
+type SampleBoot = HTMLScriptElement & { takeSample?: () => { id: Sample; requests: EarlyRequests } | undefined };
 
 // Only an explicit sample choice starts these requests. Download the three
 // batch inputs together, but keep their full-size decodes ordered and serial.
-function sampleInputs(choice: Sample | "batch" | "date"): Promise<SampleInput[]> {
+function sampleInputs(choice: Sample | "batch" | "date", early?: EarlyRequests): Promise<SampleInput[]> {
+  async function download(path: string) {
+    const response = await (early?.get(path) ?? fetch(path));
+    if (!response?.ok) throw Error("offline");
+    return response.blob();
+  }
   const date = choice === "batch" || choice === "date";
   const ids: Sample[] = choice === "batch" ? ["van", "summit", "pet"] : [choice === "date" ? "summit" : choice];
   return Promise.all(
@@ -43,7 +45,7 @@ function sampleInputs(choice: Sample | "batch" | "date"): Promise<SampleInput[]>
   );
 }
 
-export default function Editor({ guide }: { guide?: GuideIntro }) {
+export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; sampleBoot?: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const reuse = useRef(false);
   const [Workbench, setWorkbench] = useState(() => LazyWorkbench);
@@ -60,6 +62,7 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
       files: File[] | Demo,
       method: "try_sample" | "open_drop" | "open_paste" | "choose_local",
       withSaved = false,
+      early?: EarlyRequests,
     ) => {
       if (locked.current || operating.current || !files.length) return;
       const amount = typeof files === "string" ? (files === "batch" ? 3 : 1) : files.length;
@@ -82,7 +85,7 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
         }
         const [{ openFile, openSample, openLab, errorText, readSelection }, inputs] = await Promise.all([
           import("../studio/photos"),
-          typeof files === "string" && !isLab(files) ? sampleInputs(files) : [],
+          typeof files === "string" && !isLab(files) ? sampleInputs(files, early) : [],
         ]);
         const next: Shot[] = [];
         const errors = new Set<string>();
@@ -91,12 +94,12 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
             next.push(await openLab(files.slice(4) as Sample));
             track("lab_open");
           } else {
-            for (const input of inputs) next.push(await openSample(input));
+            for (const input of inputs) next.push(await openSample(input, !count && amount === 1));
           }
         } else {
           for (const file of files) {
             try {
-              next.push(await openFile(file, file.name || "pasted.png"));
+              next.push(await openFile(file, file.name || "pasted.png", { keepView: !count && amount === 1 }));
             } catch (err) {
               errors.add(errorText(err));
             }
@@ -148,13 +151,16 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
     if (!picker) return;
     // A native label can open the picker while the app scripts are still
     // downloading. Consume a selection made before React started listening.
-    openSelection(picker);
+    const boot = document.getElementById("sample-boot") as SampleBoot | null;
+    const sample = boot?.takeSample?.();
+    if (!picker.files?.length && sample) void enter(sample.id, "try_sample", false, sample.requests);
+    else openSelection(picker);
     const cancel = () => {
       reuse.current = false;
     };
     picker.addEventListener("cancel", cancel);
     return () => picker.removeEventListener("cancel", cancel);
-  }, [openSelection]);
+  }, [enter, openSelection]);
 
   useEffect(() => {
     const demo = () => {
@@ -238,6 +244,10 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
         multiple
         accept="image/jpeg,image/png,image/webp,image/avif,.avif"
         ref={input}
+        onClick={() => {
+          // Overlap the small editor modules with a user-initiated file picker.
+          if (!count) void loadWorkbench().catch(() => {});
+        }}
         onChange={(e) => openSelection(e.currentTarget)}
       />
       {drop && (
@@ -263,6 +273,7 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
         />
       ) : (
         <Hero
+          sampleBoot={sampleBoot}
           chooseSaved={chooseSaved}
           tryPhoto={(s) => void enter(s, "try_sample")}
           error={error}

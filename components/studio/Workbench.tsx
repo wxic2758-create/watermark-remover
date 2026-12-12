@@ -30,7 +30,7 @@ import {
   CheckCircle2,
   Info,
 } from "lucide-react";
-import { archive, decode, fileName, type Format } from "@/lib/repair";
+import { archive, fileName, type Format } from "@/lib/repair";
 import { copy as t } from "@/lib/ui-strings";
 import { CanvasStage, type View } from "./CanvasStage";
 import { Modal } from "./Modal";
@@ -44,6 +44,7 @@ import {
   exportFile,
   errorText,
   release,
+  openView,
   decodeOutput,
   clamp,
   limit,
@@ -93,7 +94,7 @@ function usePixels(shot: Shot) {
     let live = true,
       canvas: HTMLCanvasElement | undefined;
     error(false);
-    decode(shot.file)
+    openView(shot.file)
       .then((image) => {
         if (!live) {
           release(image);

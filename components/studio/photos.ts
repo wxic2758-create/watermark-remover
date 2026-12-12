@@ -154,13 +154,24 @@ export function release(c?: HTMLCanvasElement | null) {
 }
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 let sequence = 0;
+// A single selection is already decoded to make its thumbnail. Hand the
+// canvas to the first editor view once. Batch inputs are released as usual
+// so opening many files never keeps a collection of full-size canvases.
+const firstView = new WeakMap<Blob, HTMLCanvasElement>();
+export async function openView(file: Blob) {
+  const canvas = firstView.get(file);
+  if (!canvas) return decode(file);
+  firstView.delete(file);
+  return canvas;
+}
+
 export async function openFile(
   file: Blob,
   name: string,
-  sample?: Sample,
-  stamp?: "logo" | "date",
+  { sample, stamp, keepView = false }: { sample?: Sample; stamp?: "logo" | "date"; keepView?: boolean } = {},
 ): Promise<Shot> {
   const src = await decode(file);
+  let retained = false;
   try {
     const { width, height } = src;
     const marks: Stroke[] = [];
@@ -192,7 +203,7 @@ export async function openFile(
     const scale = Math.min(1, 448 / Math.max(width, height));
     const thumb = canvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     thumb.getContext("2d")!.drawImage(src, 0, 0, thumb.width, thumb.height);
-    return {
+    const shot: Shot = {
       id: ++sequence,
       file,
       name,
@@ -204,8 +215,13 @@ export async function openFile(
       redo: [],
       sample,
     };
+    if (keepView) {
+      firstView.set(file, src);
+      retained = true;
+    }
+    return shot;
   } finally {
-    release(src);
+    if (!retained) release(src);
   }
 }
 export function labBox(): Stroke {
@@ -222,14 +238,14 @@ export function labBox(): Stroke {
 export async function openLab(id: Sample) {
   const source = await fetch("/lab/" + id + "-before.webp");
   if (!source.ok) throw Error("offline");
-  const shot = await openFile(await source.blob(), id + "-lab.webp", id);
+  const shot = await openFile(await source.blob(), id + "-lab.webp", { sample: id });
   if (shot.width !== lab.width || shot.height !== lab.height) throw Error("invalid");
   return { ...shot, lab: id, marks: [labBox()], past: [[]] };
 }
 
 export type SampleInput = { id: Sample; file: Blob; layer: Blob | null; date: boolean };
 
-export async function openSample({ id, file, layer, date }: SampleInput) {
+export async function openSample({ id, file, layer, date }: SampleInput, keepView = false) {
   if (layer) {
     // Rebuild the same lossless demo input from the shared photo and only
     // the marked pixels. The layer's alpha is the original binary selection.
@@ -239,7 +255,7 @@ export async function openSample({ id, file, layer, date }: SampleInput) {
       c = await decode(layer);
       if (c.width !== original.width || c.height !== original.height) throw Error("invalid");
       original.getContext("2d")!.drawImage(c, 0, 0);
-      const shot = await openFile(await encode(original, "png"), "camper.webp", id);
+      const shot = await openFile(await encode(original, "png"), "camper.webp", { sample: id, keepView });
       const alpha = c
         .getContext("2d", { willReadFrequently: true })!
         .getImageData(0, 0, c.width, c.height).data;
@@ -258,7 +274,7 @@ export async function openSample({ id, file, layer, date }: SampleInput) {
       release(c);
     }
   }
-  return openFile(file, id + ".png", id, date ? "date" : "logo");
+  return openFile(file, id + ".png", { sample: id, stamp: date ? "date" : "logo", keepView });
 }
 
 export function drawStroke(c: HTMLCanvasElement, m: Stroke) {

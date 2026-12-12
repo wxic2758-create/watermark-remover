@@ -1,4 +1,4 @@
-import {fonts} from "@/app/fonts";
+import {fonts, homeFonts} from "@/app/fonts";
 import type { Route, SiteConfig, SiteLocale } from "../lib/site-config";
 import { absoluteSiteUrl, hreflangAlternates, localeNav, localeNavGroups, localeNavMore, normalizeRoutePath, ogLocaleFor } from "../lib/site-config";
 import type { PageContent } from "../lib/content";
@@ -375,7 +375,7 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
     .filter(Boolean)
     .map((schema) => rewritePlaceholderJsonLd(schema, origin)));
   return (
-    <html lang={pageLanguage} className={fonts}>
+    <html lang={pageLanguage} className={route.path === "/" ? homeFonts : fonts}>
       <head>
         {/* charset, viewport, title and description come from Next metadata
             (generateMetadata, same fallback chain as pageTitle/pageDescription);

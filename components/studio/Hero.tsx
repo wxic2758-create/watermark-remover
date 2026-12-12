@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { preload } from "react-dom";
 import {
   Upload,
@@ -235,11 +235,13 @@ export function GuideHero({
 }
 
 export function Hero({
+  sampleBoot,
   chooseSaved,
   tryPhoto,
   error,
   busy,
 }: {
+  sampleBoot?: ReactNode;
   chooseSaved: () => void;
   tryPhoto: (s: Sample) => void;
   error: string;
@@ -293,6 +295,7 @@ export function Hero({
               {error}
             </p>
           )}
+          {sampleBoot}
           <div className="sample-strip">
             <span>{t.try}</span>
             {samples.map((s) => (
@@ -303,7 +306,12 @@ export function Hero({
                 style={{ backgroundImage: `url(${placeholders[s]})` }}
                 data-sample={s}
                 disabled={busy}
-                onClick={() => tryPhoto(s)}
+                onClick={(event) => {
+                  // A hydrated button always owns its click, even just before
+                  // the startup listener is detached by the editor effect.
+                  event.preventDefault();
+                  tryPhoto(s);
+                }}
                 aria-label={"Try sample — " + t[s]}
                 title={t[s]}
               >

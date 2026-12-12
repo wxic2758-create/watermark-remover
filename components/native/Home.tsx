@@ -7,6 +7,33 @@ import Editor from "./Editor";
 import { ArrowRight, ArrowUpRight, Check, MousePointer2, Scan } from "lucide-react";
 import { SectionPhoto, StackPreview } from "../studio/Hero";
 import { ChallengeLink } from "../studio/Share";
+import { samples } from "../studio/events";
+
+// Until the editor takes over, remember the first tap and start only the
+// selected public files. Hand off the fetches themselves so a browser that
+// cannot reuse fetch preloads won't download the same files twice.
+const earlySample = `(()=>{
+  const boot=document.currentScript;
+  let pending;
+  const pick=e=>{
+    const id=e.target.closest?.('button[data-sample]')?.dataset.sample;
+    if(pending || e.defaultPrevented || !${JSON.stringify(samples)}.includes(id) ||
+       document.querySelector('#photo')?.files.length) return;
+    const requests=new Map();
+    const load=path=>requests.set(path,fetch(path).catch(()=>null));
+    load('/samples/'+id+'.webp');
+    if(id==='van')load('/demo/marks.webp');
+    pending={id,requests};
+    boot.dataset.pending='';
+  };
+  document.addEventListener('click',pick);
+  boot.takeSample=()=>{
+    document.removeEventListener('click',pick);
+    delete boot.dataset.pending;
+    delete boot.takeSample;
+    return pending;
+  };
+})()`;
 
 // Static export only. Send the header and native picker before the rest of
 // the CSS, without another request or a dependency on client-side scripts.
@@ -20,7 +47,9 @@ export default function Home(p: NativeRouteProps) {
   const [how, batch, evidence, challenge] = p.content.sections;
   return (
     <Frame {...p}>
-      <Editor />
+      <Editor
+        sampleBoot={<script id="sample-boot" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: earlySample }} />}
+      />
       <div className="below-editor">
         <style>{sectionStyles}</style>
         <section className="wrap steps" id="how-it-works">

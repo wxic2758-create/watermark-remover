@@ -22,9 +22,11 @@ async function comparisonDownloads(browser, width, scale) {
     isMobile: width < 740,
   });
   const images = [];
+  const inter = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (/^\/(demo|preview)\/(before|after)/.test(path)) images.push(path);
+    if (path.includes("/inter") && path.endsWith(".woff2")) inter.push(path);
   });
   try {
     await page.goto(baseURL);
@@ -37,12 +39,49 @@ async function comparisonDownloads(browser, width, scale) {
       ),
     );
     assert.equal(layers.length, 2);
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(inter.length, 1, "Body font should only download once: " + inter.join(", "));
+    assert.equal(inter[0].includes("inter-home"), width < 740);
+    if (width < 740) {
+      await page.evaluate(() => document.fonts.load("500 16px StudioExtra", "é"));
+      assert.equal(inter.length, 2, "Other Inter glyphs must remain available");
+    }
     assert.deepEqual(images.sort(), layers.map((layer) => layer.path).sort(), "Redundant comparison requests");
     for (const { path, target } of layers) {
       const pixels = Number(path.match(/-(\d+)\./)?.[1]);
       assert(pixels >= target && pixels <= target * 1.05, path + " for " + target + " display pixels");
     }
   } finally {
+    await page.close();
+  }
+}
+
+async function sampleBeforeScripts(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const scripts = Promise.withResolvers();
+  const requested = [];
+  page.setDefaultTimeout(5000);
+  try {
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.resourceType() === "script") await scripts.promise;
+      return route.continue();
+    });
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (/^\/(demo\/marks|samples\/(van|pet|summit|studio))\.webp$/.test(path)) requested.push(path);
+    });
+    await page.goto(baseURL, { waitUntil: "commit" });
+    const button = page.locator('[data-sample="van"]');
+    await button.waitFor();
+    assert.deepEqual(requested, []);
+    await button.tap();
+    await page.locator(".picker-pending").waitFor();
+    scripts.resolve();
+    await page.locator("canvas[data-paint]").waitFor();
+    assert.deepEqual(requested.sort(), ["/demo/marks.webp", "/samples/van.webp"]);
+  } finally {
+    scripts.resolve();
     await page.close();
   }
 }
@@ -200,6 +239,7 @@ try {
       await comparisonDownloads(browser, 1440, 1);
       await comparisonDownloads(browser, 390, 3);
       await comparisonDownloads(browser, 430, 3);
+      await sampleBeforeScripts(browser);
       await batchDownloads(browser);
       console.log(
         engine,
