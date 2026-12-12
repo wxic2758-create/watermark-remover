@@ -88,7 +88,16 @@ async function crawler() {
   assert(!post.headers.has("cache-control"));
   const actual = await worker.fetch(new Request(base + "/"), production);
   assert(!actual.headers.has("x-robots-tag"));
-  assert(!actual.headers.has("cache-control"));
+  assert.equal(actual.headers.get("cache-control"), "private, max-age=120, must-revalidate");
+  for (const path of ["/?retry=1", "/?source=invite", "/repair-lab/"]) {
+    const other = await worker.fetch(new Request(base + path), production);
+    assert(!other.headers.has("cache-control"));
+  }
+  const preview = await worker.fetch(new Request(base + "/"), {
+    ...production,
+    SHIPSITE_ENVIRONMENT: "preview",
+  });
+  assert(!preview.headers.has("cache-control"));
   assert.equal((await get("/site.webmanifest")).headers.get("cache-control"), "public, max-age=3600");
   const staging = await worker.fetch(new Request("https://staging.workers.dev/"), production);
   assert.match(staging.headers.get("x-robots-tag"), /noindex/);
@@ -256,6 +265,24 @@ async function screen(route, context) {
       performance.getEntriesByType("resource").map((r) => new URL(r.name).pathname),
     );
     assert.equal(requests.filter((r) => /^\/preview\/(after|before)-/.test(r)).length, 2);
+    assert(
+      !requests.some((r) => /^\/preview\/(van|summit|pet)-/.test(r)),
+      "Offscreen illustrations competed with the editor at startup",
+    );
+    for (const [selector, width] of [
+      [".stack-preview", 416],
+      [".challenge-intro", 704],
+    ]) {
+      await page.locator(selector).scrollIntoViewIfNeeded();
+      await page.waitForFunction(
+        ({ selector, width }) => {
+          const photos = [...document.querySelectorAll(selector + " img")];
+          return photos.length && photos.every((photo) => photo.naturalWidth === width);
+        },
+        { selector, width },
+      );
+    }
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     assert(
       !requests.some((r) => r.startsWith("/demo/")),
       "Full-resolution editor images loaded on the landing page",

@@ -2,9 +2,8 @@ import { Frame, Questions } from "./Frame";
 import type { NativeRouteProps } from "./registry";
 import Editor from "./Editor";
 import { ArrowRight, ArrowUpRight, Check, MousePointer2, Scan } from "lucide-react";
-import { StackPreview } from "../studio/Hero";
+import { SectionPhoto, StackPreview } from "../studio/Hero";
 import { ChallengeLink } from "../studio/Share";
-import preview from "@/lib/previews.json";
 
 export default function Home(p: NativeRouteProps) {
   const [how, batch, evidence, challenge] = p.content.sections;
@@ -18,7 +17,7 @@ export default function Home(p: NativeRouteProps) {
             {how.steps?.map((s, i) => (
               <article key={s.title}>
                 <div className={"step-photo step-" + i}>
-                  <img width="416" height="312" loading="lazy" src={preview.studio[416]} alt="" />
+                  <SectionPhoto sample="studio" />
                   {i < 2 && <span className="step-stamp">SAMPLE</span>}
                   {i === 0 && (
                     <MousePointer2 size={38} fill="white" className="step-mouse" strokeWidth={1.5} />
@@ -67,7 +66,7 @@ export default function Home(p: NativeRouteProps) {
             </a>
           </div>
           <div className="challenge-intro">
-            <img src={preview.summit[704]} alt="" width="704" height="528" loading="lazy" />
+            <SectionPhoto sample="summit" wide />
             <div>
               <h2>{challenge.title}</h2>
               <p>{challenge.body}</p>

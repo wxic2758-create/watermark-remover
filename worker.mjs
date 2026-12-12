@@ -125,7 +125,7 @@ export default {
       incoming.protocol = "https:";
       const status = httpsRedirectStatus(request.method);
       const headers = new Headers({ Location: incoming.href });
-      // Cache only navigational redirects. Always revalidate the actual HTML.
+      // Cache the permanent address change only for navigational redirects.
       if (status === 301) headers.set("Cache-Control", "private, max-age=86400");
       return new Response(null, { status, headers });
     }
@@ -136,6 +136,16 @@ export default {
     const headers = new Headers(response.headers);
     const cacheControl = cacheControlFor(new URL(request.url).pathname, response.status);
     if (cacheControl) headers.set("Cache-Control", cacheControl);
+    // A quick return to the public homepage can avoid another connection.
+    // Keep this window browser-only and bounded. Retry URLs, previews, APIs
+    // and other documents retain the asset host's revalidation policy.
+    if (env.SHIPSITE_ENVIRONMENT === "production" && incoming.hostname === "watermarkremovernow.com" &&
+        incoming.pathname === "/" && !incoming.search && response.status === 200 &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        (headers.get("Content-Type") ?? "").startsWith("text/html") &&
+        !request.headers.has("Authorization") && !headers.has("Set-Cookie")) {
+      headers.set("Cache-Control", "private, max-age=120, must-revalidate");
+    }
     // The assets layer answers a miss (404) with no Content-Type header at
     // all. Paired with the nosniff header this worker always sets, firefox
     // reports any such script/style miss as `blocked due to MIME type ("")

@@ -97,12 +97,55 @@ export function PhotoDemo() {
   );
 }
 
+// Native lazy loading can start several screens ahead. Reuse the four sample
+// thumbnails until each illustration is close enough to need a larger image.
+export function SectionPhoto({ sample, wide = false }: { sample: Sample; wide?: boolean }) {
+  const photo = useRef<HTMLImageElement>(null);
+  const [nearby, setNearby] = useState(false);
+  useEffect(() => {
+    const el = photo.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNearby(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        setNearby(true);
+      },
+      { rootMargin: "240px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const large = wide && sample === "summit";
+  const source = large ? preview.summit[704] : preview[sample][416];
+  return (
+    <img
+      ref={photo}
+      src={nearby ? source : sampleUrl(sample, true)}
+      width={large ? 704 : 416}
+      height={large ? 528 : 312}
+      loading="lazy"
+      decoding="async"
+      fetchPriority="low"
+      alt=""
+    />
+  );
+}
+
 export function StackPreview({ eager = false }: { eager?: boolean }) {
   return (
     <div className="stack-preview" aria-hidden="true">
       {(["summit", "pet", "van"] as const).map((s) => (
         <div key={s}>
-          <img loading={eager ? "eager" : "lazy"} src={preview[s][416]} width="416" height="312" alt="" />
+          {eager ? (
+            <img src={preview[s][416]} width="416" height="312" alt="" />
+          ) : (
+            <SectionPhoto sample={s} />
+          )}
           <span>08.16.2024</span>
         </div>
       ))}
@@ -128,7 +171,7 @@ function PendingSelection() {
   return (
     <p className="picker-wait" role="status">
       Your photos stay on this device while the editor loads. If it stalls,{" "}
-      <a href="./">reload and choose again</a>.
+      <a href="./?retry=1">reload and choose again</a>.
     </p>
   );
 }
