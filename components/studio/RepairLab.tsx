@@ -1,6 +1,5 @@
 import { ArrowUpRight, Download, Scan, ZoomIn } from "lucide-react";
 import lab from "@/lib/repair-lab.json";
-import "./lab.css";
 
 const observations: Record<string, string> = {
   van: "Both repairs follow the sky’s gentle gradient. A rectangle is a good first choice here.",

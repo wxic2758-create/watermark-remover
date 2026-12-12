@@ -93,6 +93,29 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
     [count],
   );
 
+  const openSelection = useCallback(
+    (picker: HTMLInputElement) => {
+      const files = Array.from(picker.files ?? []);
+      if (!files.length) return;
+      picker.value = "";
+      void enter(files, "choose_local", reuse.current);
+      reuse.current = false;
+    },
+    [enter],
+  );
+  useEffect(() => {
+    const picker = input.current;
+    if (!picker) return;
+    // A native label can open the picker while the app scripts are still
+    // downloading. Consume a selection made before React started listening.
+    openSelection(picker);
+    const cancel = () => {
+      reuse.current = false;
+    };
+    picker.addEventListener("cancel", cancel);
+    return () => picker.removeEventListener("cancel", cancel);
+  }, [openSelection]);
+
   useEffect(() => {
     const demo = () => {
       const id = new URLSearchParams(location.hash.slice(1)).get("demo");
@@ -163,22 +186,19 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
       data-capability={tool}
     >
       <input
-        tabIndex={-1}
-        hidden
+        className="visually-hidden"
+        hidden={!!count}
+        required={!count}
+        disabled={busy}
         type="file"
         name="photo"
         id="photo"
-        aria-label="Choose photos"
+        aria-label={t.choose}
         data-tool-input="photo"
         multiple
         accept="image/jpeg,image/png,image/webp,image/avif,.avif"
         ref={input}
-        onChange={(e) => {
-          const files = Array.from(e.currentTarget.files || []);
-          e.currentTarget.value = "";
-          void enter(files, "choose_local", reuse.current);
-          reuse.current = false;
-        }}
+        onChange={(e) => openSelection(e.currentTarget)}
       />
       {drop && (
         <div className="drop-zone">
@@ -197,14 +217,12 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
       ) : guide ? (
         <GuideHero
           guide={guide}
-          choose={choose}
           tryPhoto={() => void enter(guide.type, "try_sample")}
           error={error}
           busy={busy}
         />
       ) : (
         <Hero
-          choose={choose}
           chooseSaved={chooseSaved}
           tryPhoto={(s) => void enter(s, "try_sample")}
           error={error}

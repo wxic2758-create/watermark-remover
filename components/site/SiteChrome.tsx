@@ -7,7 +7,18 @@ import { ShareDialog } from "../studio/Share";
 export function Brand() {
   return (
     <a className="brand" aria-label="WatermarkRemoverNow home" href="/">
-      <img src="/brand/logo.svg" width="40" height="40" alt="" />
+      <svg aria-hidden="true" width="40" height="40" viewBox="0 0 44 44" fill="none">
+        <g transform="rotate(40 20 23)">
+          <rect x="10" y="6" width="21" height="34" rx="5.2" fill="#ff5726" />
+          <path fill="#ff926a" d="M10 26h21v8.8a5.2 5.2 0 0 1-5.2 5.2H15.2a5.2 5.2 0 0 1-5.2-5.2Z" />
+          <path stroke="white" strokeWidth="2.6" d="M10 26h21" />
+        </g>
+        <path
+          fill="#ff5726"
+          d="M10.3 1.2q1.1 6.3 6.5 7-5.5.8-6.5 7.1Q9 8.8 3.6 8.2q5.6-.7 6.7-7ZM36 22q1.1 5.3 5.7 6-4.6.6-5.7 6-1-5.4-5.7-6 4.7-.7 5.7-6Z"
+        />
+        <path d="M24 39h16" stroke="#ff5726" strokeWidth="3.5" strokeLinecap="round" />
+      </svg>
       <span>
         WatermarkRemover<b>Now</b>
       </span>

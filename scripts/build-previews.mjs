@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 const previews = {};
+const placeholders = {};
 await mkdir("public/preview", { recursive: true });
 for (const [name, path] of Object.entries({
   before: "demo/before",
@@ -14,6 +15,12 @@ for (const [name, path] of Object.entries({
 })) {
   const source = await readFile("public/" + path + ".webp");
   const demo = path.startsWith("demo/");
+  // Keep the entire first frame visible while the real images download.
+  const tiny = await sharp(source)
+    .resize({ width: demo ? 80 : 32 })
+    .webp({ quality: demo ? 35 : 42, effort: 5 })
+    .toBuffer();
+  placeholders[name] = "data:image/webp;base64," + tiny.toString("base64");
   const sizes = demo ? [408, 704, 960] : name === "summit" ? [416, 704, 960] : [416];
   const out = {};
   for (const width of sizes) {
@@ -44,3 +51,4 @@ for (const [name, path] of Object.entries({
   }
 }
 await writeFile("lib/previews.json", JSON.stringify(previews, null, 2) + "\n");
+await writeFile("lib/placeholders.json", JSON.stringify(placeholders, null, 2) + "\n");

@@ -308,7 +308,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     if (!left.length) {
       window.scrollTo({ top: 0, behavior: "instant" });
       requestAnimationFrame(() =>
-        document.querySelector<HTMLButtonElement>(".hero-action")?.focus({ preventScroll: true }),
+        document.getElementById("photo")?.focus({ preventScroll: true }),
       );
     }
   }

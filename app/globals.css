@@ -121,7 +121,8 @@ button svg,
 button svg {
   pointer-events: none;
 }
-:focus-visible {
+:focus-visible,
+#photo:focus-visible ~ * .photo-picker {
   outline: 3px solid var(--ring);
   outline-offset: 4px;
 }
@@ -249,7 +250,7 @@ button svg {
   white-space: nowrap;
   line-height: 1.05;
 }
-.brand img {
+.brand svg {
   width: 38px;
   height: 38px;
 }
@@ -359,6 +360,34 @@ button svg {
   height: 23px;
   stroke-width: 2.35;
 }
+.photo-picker {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#photo:disabled ~ * .photo-picker {
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.44;
+}
+/* File selected before hydration. Give feedback until the editor takes over. */
+.picker-pending,
+.picker-wait,
+#photo:required:valid ~ * .picker-prompt {
+  display: none;
+}
+#photo:required:valid ~ * .picker-pending {
+  display: inline;
+}
+#photo:required:valid ~ * .picker-wait {
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--body);
+}
+.picker-wait a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
 .drop-copy {
   display: flex;
   flex-direction: column;
@@ -408,6 +437,8 @@ kbd:first-child {
   position: relative;
   border-radius: 10px;
   overflow: hidden;
+  background-position: center;
+  background-size: cover;
 }
 .thumb img {
   width: 58px;
@@ -449,6 +480,12 @@ kbd:first-child {
 }
 .demo-photo .compare {
   border-radius: inherit;
+}
+.demo-photo picture {
+  display: block;
+  height: 100%;
+  background-position: center;
+  background-size: cover;
 }
 .demo figcaption {
   position: absolute;
@@ -1431,7 +1468,7 @@ body:has(dialog[open]) {
   .brand {
     font-size: 20px;
   }
-  .brand img {
+  .brand svg {
     width: 34px;
     height: 34px;
   }
@@ -1635,7 +1672,7 @@ body:has(dialog[open]) {
     font-size: 19px;
     gap: 6px;
   }
-  .brand img {
+  .brand svg {
     width: 32px;
     height: 32px;
   }
@@ -1888,7 +1925,7 @@ body:has(dialog[open]) {
     font-size: 17px;
     gap: 5px;
   }
-  .brand img {
+  .brand svg {
     width: 28px;
     height: 28px;
   }

@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     cpus: 2,
+    // Let first-time visitors see the exported page with just the HTML response.
+    inlineCss: true,
   },
   images: {
     unoptimized: true,

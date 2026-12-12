@@ -109,6 +109,7 @@ export function permanentRedirectStatus(status) {
 //   headers.
 export function cacheControlFor(pathname, status) {
   if (status !== 200 && status !== 304) return null;
+  if (["/favicon.svg", "/apple-touch-icon.png", "/site.webmanifest"].includes(pathname)) return "public, max-age=3600";
   if (pathname.startsWith("/_next/static/") || pathname.startsWith("/__shipsite/static/") ||
     /^\/preview\/[a-z]+-\d+\.[\da-f]{10}\.(?:webp|avif)$/.test(pathname) ||
     /^\/images\/derived\/share\/.+\.[\da-f]{8}\.1200x630\.jpg$/.test(pathname)) return "public, max-age=31536000, immutable";
@@ -122,7 +123,11 @@ export default {
     if (incoming.hostname === "www.watermarkremovernow.com" && env.SHIPSITE_ENVIRONMENT === "production") {
       incoming.host = "watermarkremovernow.com";
       incoming.protocol = "https:";
-      return new Response(null, { status: httpsRedirectStatus(request.method), headers: { Location: incoming.href } });
+      const status = httpsRedirectStatus(request.method);
+      const headers = new Headers({ Location: incoming.href });
+      // Cache only navigational redirects. Always revalidate the actual HTML.
+      if (status === 301) headers.set("Cache-Control", "private, max-age=86400");
+      return new Response(null, { status, headers });
     }
     const secureUrl = httpsRedirectFor(request.url);
     if (secureUrl) return new Response(null, { status: httpsRedirectStatus(request.method), headers: { Location: secureUrl, "Cache-Control": "public, max-age=3600" } });

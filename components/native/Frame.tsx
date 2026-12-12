@@ -94,8 +94,8 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
         )}
       </main>
       <SiteFooter />
-      {/* The Google tag may create the first page view on the js command.
-          Set the safe URL fields globally before initialization as well. */}
+      {/* Queue events immediately with sanitized URLs. A slow analytics host
+          must never hold the browser's page load open. */}
       {ga4 && (
         <script
           dangerouslySetInnerHTML={{
@@ -106,10 +106,14 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
      gtag('set',fields);
      gtag('js',new Date());
      gtag('config','${ga4}',fields);
-     const analytics=document.createElement('script');
-     analytics.async=true;
-     analytics.src='https://www.googletagmanager.com/gtag/js?id=${ga4}';
-     document.head.appendChild(analytics);
+     const loadAnalytics=()=>{
+       const analytics=document.createElement('script');
+       analytics.async=true;
+       analytics.src='https://www.googletagmanager.com/gtag/js?id=${ga4}';
+       document.head.appendChild(analytics);
+     };
+     if(document.readyState==='complete') loadAnalytics();
+     else window.addEventListener('load',loadAnalytics,{once:true});
    }`,
           }}
         />

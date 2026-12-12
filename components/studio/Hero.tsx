@@ -17,13 +17,14 @@ import { samples, sampleUrl, selectionKey, track, type Sample } from "./events";
 import { Compare } from "./Compare";
 import { copy as t } from "@/lib/ui-strings";
 import preview from "@/lib/previews.json";
+import placeholders from "@/lib/placeholders.json";
 
 import { avifSet, heroSizes, responsive } from "@/lib/preview-images";
 
 function Camper({ kind, alt }: { kind: "before" | "after"; alt: string }) {
   const fallback = responsive(kind, "/demo/" + kind + ".webp");
   return (
-    <picture>
+    <picture style={{ backgroundImage: `url(${placeholders[kind]})` }}>
       <source type="image/avif" sizes={fallback.sizes} srcSet={avifSet(kind)} />
       <img {...fallback} width="1280" height="960" alt={alt} fetchPriority="high" draggable={false} />
     </picture>
@@ -113,16 +114,33 @@ export function StackPreview({ eager = false }: { eager?: boolean }) {
   );
 }
 
+function PhotoPicker({ busy, hero = false }: { busy: boolean; hero?: boolean }) {
+  return (
+    <label htmlFor="photo" className={"button primary photo-picker" + (hero ? " hero-action" : "")}>
+      <Upload />
+      <span className="picker-prompt">{busy ? t.loading : t.choose}</span>
+      <span className="picker-pending">{t.loading}</span>
+    </label>
+  );
+}
+
+function PendingSelection() {
+  return (
+    <p className="picker-wait" role="status">
+      Your photos stay on this device while the editor loads. If it stalls,{" "}
+      <a href="./">reload and choose again</a>.
+    </p>
+  );
+}
+
 export type GuideIntro = { type: "batch" | "date"; title: string; lead: string };
 export function GuideHero({
   guide,
-  choose,
   tryPhoto,
   busy,
   error,
 }: {
   guide: GuideIntro;
-  choose: () => void;
   tryPhoto: () => void;
   busy: boolean;
   error: string;
@@ -138,15 +156,13 @@ export function GuideHero({
         <h1>{guide.title}</h1>
         <p className="doc-lead">{guide.lead}</p>
         <div className="doc-actions">
-          <button type="button" className="button primary" onClick={choose} disabled={busy}>
-            <Upload />
-            {busy ? t.loading : t.choose}
-          </button>
+          <PhotoPicker busy={busy} />
           <button type="button" className="text-link" onClick={tryPhoto} disabled={busy}>
             {batch ? "Try a sample batch" : "Try a date stamp"}
             <ArrowRight size={17} />
           </button>
         </div>
+        <PendingSelection />
         <span className="guide-local">
           <ShieldCheck size={16} />
           Free full-size downloads. Photos stay on your device.
@@ -176,13 +192,11 @@ export function GuideHero({
 }
 
 export function Hero({
-  choose,
   chooseSaved,
   tryPhoto,
   error,
   busy,
 }: {
-  choose: () => void;
   chooseSaved: () => void;
   tryPhoto: (s: Sample) => void;
   error: string;
@@ -214,10 +228,7 @@ export function Hero({
           </h1>
           <p className="intro">{t.intro}</p>
           <div className="picker">
-            <button type="button" className="primary button hero-action" onClick={choose} disabled={busy}>
-              <Upload size={24} strokeWidth={2.35} />
-              {busy ? t.loading : t.choose}
-            </button>
+            <PhotoPicker busy={busy} hero />
             <div className="drop-copy">
               <span>{t.drop}</span>
               <span className="paste">
@@ -226,6 +237,7 @@ export function Hero({
               </span>
             </div>
           </div>
+          <PendingSelection />
           <div className="mobile-formats">JPG, PNG, WebP, AVIF · Up to 12 photos</div>
           {saved && (
             <button className="text-link return-mask" type="button" disabled={busy} onClick={chooseSaved}>
@@ -245,13 +257,21 @@ export function Hero({
                 key={s}
                 type="button"
                 className="thumb"
+                style={{ backgroundImage: `url(${placeholders[s]})` }}
                 data-sample={s}
                 disabled={busy}
                 onClick={() => tryPhoto(s)}
                 aria-label={"Try sample — " + t[s]}
                 title={t[s]}
               >
-                <img width="62" height="49" src={sampleUrl(s, true)} alt="" fetchPriority="low" />
+                <img
+                  width="62"
+                  height="49"
+                  src={sampleUrl(s, true)}
+                  alt=""
+                  loading="lazy"
+                  fetchPriority="low"
+                />
                 <ArrowUpRight size={16} />
               </button>
             ))}

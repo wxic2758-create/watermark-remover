@@ -78,9 +78,18 @@ async function crawler() {
     const redirect = await worker.fetch(new Request(host + "/repair-lab/?from=local"), production);
     assert.equal(redirect.status, 301);
     assert.equal(redirect.headers.get("location"), base + "/repair-lab/?from=local");
+    if (host.includes("www.")) assert.equal(redirect.headers.get("cache-control"), "private, max-age=86400");
   }
+  const post = await worker.fetch(
+    new Request("https://www." + config.domain + "/", { method: "POST" }),
+    production,
+  );
+  assert.equal(post.status, 308);
+  assert(!post.headers.has("cache-control"));
   const actual = await worker.fetch(new Request(base + "/"), production);
   assert(!actual.headers.has("x-robots-tag"));
+  assert(!actual.headers.has("cache-control"));
+  assert.equal((await get("/site.webmanifest")).headers.get("cache-control"), "public, max-age=3600");
   const staging = await worker.fetch(new Request("https://staging.workers.dev/"), production);
   assert.match(staging.headers.get("x-robots-tag"), /noindex/);
   console.log("Crawler files, metrics, canonical redirects, preview exclusion and 404 passed");
@@ -107,16 +116,24 @@ async function analytics() {
     (src) => src.startsWith("if(location.hostname") && src.includes("navigator.globalPrivacyControl"),
   );
   assert(bootstrap, "missing production bootstrap");
-  for (const [host, globalPrivacyControl, enabled] of [
-    [config.domain, false, true],
-    [config.domain, true, false],
-    ["127.0.0.1", false, false],
+  for (const [host, globalPrivacyControl, enabled, readyState] of [
+    [config.domain, false, true, "loading"],
+    [config.domain, false, true, "complete"],
+    [config.domain, true, false, "loading"],
+    ["127.0.0.1", false, false, "loading"],
   ]) {
     const tags = [];
+    let afterLoad;
     const sandbox = {
       location: new URL("https://" + host + "/spot-the-stamp/?private=abc#spot=pet&ms=2432"),
       navigator: { globalPrivacyControl },
+      addEventListener(type, listener, options) {
+        assert.equal(type, "load");
+        assert.equal(options.once, true);
+        afterLoad = listener;
+      },
       document: {
+        readyState,
         referrer: "https://example.test/entry/?private=abc#spot=pet",
         createElement: () => ({}),
         head: { appendChild: (node) => tags.push(node) },
@@ -124,10 +141,21 @@ async function analytics() {
     };
     sandbox.window = sandbox;
     runInNewContext(bootstrap, sandbox, { timeout: 200 });
+    if (readyState === "loading") {
+      assert.equal(tags.length, 0);
+      assert.equal(!!afterLoad, enabled);
+      if (enabled) {
+        assert.equal(sandbox.dataLayer.length, 3);
+        afterLoad();
+      }
+    }
     assert.equal(tags.length, Number(enabled));
     if (enabled) {
       // The first page view can be sent during js, before config runs.
-      assert.deepEqual(Array.from(sandbox.dataLayer, (command) => command[0]), ["set", "js", "config"]);
+      assert.deepEqual(
+        Array.from(sandbox.dataLayer, (command) => command[0]),
+        ["set", "js", "config"],
+      );
       const options = sandbox.dataLayer[0][1];
       assert.equal(sandbox.dataLayer[2][1], config.analyticsTags.ga4);
       assert.deepEqual(sandbox.dataLayer[2][2], options);
