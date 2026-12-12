@@ -24,6 +24,16 @@ For each new source fingerprint, create an annotated tag named `production-<mark
 
 ## Shipsite
 
+Use the GitHub import connected to [the canonical main branch](https://github.com/wxic2758-create/watermark-remover/tree/main) for code. The source view and the Actions history are separate. A finished Actions run can belong to a different commit. Check the full commit hash and export when preparing a release.
+
+After installing the dependencies, download the source ZIP from the GitHub import and run the following command with the downloaded path.
+
+```sh
+node ops/check-release.mjs --source /path/to/export.zip
+```
+
+This compares every exported file against the Git tree, including binary assets and files omitted from the browser's file list. It also checks that the checkout matches the remote branch and contains the deployed release. The ZIP stays on the local machine. A mismatch stops the check. Reopen the source view, verify the selected commit and inspect the differences before using an export.
+
 The site's older launch and its saved jobs predate this baseline. Shipsite's build check uses its own saved source. A GitHub link, a registered import source or a successful workflow run alone cannot prove source parity. Check the actual source snapshot and current GitHub tree before resuming automated edits or publishing from Shipsite. Require a reviewed change based on current main if source parity is uncertain. Never restore the old launch over the production domain.
 
 GitHub blocks deletion and force pushes on `main`. Integrations need an approved pull request. The repository owner retains direct updates. The checks above are manual release checks. A direct Cloudflare deployment is outside GitHub's branch rules.

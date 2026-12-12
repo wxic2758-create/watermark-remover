@@ -22,4 +22,4 @@ An owner decision that relays your words reads `- date · intent — owner's wor
 _(none yet)_
 
 ## Lessons
-_(none yet)_
+- 2026-12-12 · Use the GitHub import connected to wxic2758-create/watermark-remover main. Verify the exported source against the current Git tree with the check in ops/README.md. — why: Historical build records and older ZIP imports can refer to a different commit.

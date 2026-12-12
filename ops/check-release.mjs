@@ -125,12 +125,21 @@ function verify(marker) {
 
 try {
   assert(
-    !rest.length && ["--marker", "--check", "--built", "--live"].includes(mode),
-    "Usage: node ops/check-release.mjs [--marker|--check|--built|--live]",
+    (!rest.length &&
+      ["--marker", "--check", "--built", "--live"].includes(mode)) ||
+      (mode === "--source" && rest.length === 1 && rest[0]),
+    "Usage: node ops/check-release.mjs [--marker|--check|--built|--live|--source export.zip]",
   );
   const marker = localMarker();
   if (mode === "--marker") console.log(marker);
-  else verify(marker);
+  else {
+    if (mode === "--source") {
+      const { verifyExport } = await import("./verify-export.mjs");
+      const files = verifyExport(rest[0]);
+      console.log("Source export matches the checked commit", { files });
+    }
+    verify(marker);
+  }
 } catch (err) {
   console.error("Release check stopped.", err.message);
   process.exitCode = 1;
