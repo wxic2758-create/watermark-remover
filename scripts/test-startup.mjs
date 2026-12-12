@@ -50,15 +50,16 @@ async function comparisonDownloads(browser, width, scale) {
 async function batchDownloads(browser) {
   const page = await browser.newPage();
   const gate = Promise.withResolvers();
+  const scripts = Promise.withResolvers();
+  const chunks = [];
   const started = [];
   const paths = ["/samples/pet.webp", "/samples/summit.webp", "/samples/van.webp"];
   try {
     await page.goto(baseURL);
     await page.route("**/*", async (route) => {
       const request = route.request();
-      if (paths.includes(new URL(request.url()).pathname) || request.resourceType() === "script") {
-        await gate.promise;
-      }
+      if (paths.includes(new URL(request.url()).pathname)) await gate.promise;
+      if (request.resourceType() === "script") await scripts.promise;
       return route.continue();
     });
     // The three full-size images must start even with the editor scripts
@@ -66,17 +67,30 @@ async function batchDownloads(browser) {
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
       if (paths.includes(path)) started.push(path);
+      if (request.resourceType() === "script") chunks.push(request);
     });
     await Promise.all([
       ...paths.map((path) => page.waitForRequest(new URL(path, baseURL).href, { timeout: 4000 })),
       page.locator('a[href="#demo=batch"]').click(),
     ]);
     assert.deepEqual(started.sort(), paths);
+    // Let the editor finish loading first. Mounting a second lazy wrapper
+    // here would display an unnecessary loading screen for an already-ready UI.
+    scripts.resolve();
+    assert(chunks.length);
+    await Promise.all(chunks.map(async (request) => (await request.response()).finished()));
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector(".wrap.loading-room")) window.sawLoadingRoom = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     gate.resolve();
     await page.locator(".film button:nth-child(3)").waitFor({ timeout: 6000 });
     assert.equal(started.length, 3);
+    assert.equal(await page.evaluate(() => !!window.sawLoadingRoom), false, "Loaded editor suspended again");
   } finally {
     gate.resolve();
+    scripts.resolve();
     await page.close();
   }
 }

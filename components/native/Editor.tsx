@@ -8,7 +8,7 @@ import { isSample, sampleUrl, track, type Sample } from "../studio/events";
 import type { SampleInput, Shot } from "../studio/photos";
 
 const loadWorkbench = () => import("../studio/Workbench");
-const Workbench = dynamic(loadWorkbench, {
+const LazyWorkbench = dynamic(loadWorkbench, {
   ssr: false,
   loading: () => (
     <div className="wrap loading-room" role="status">
@@ -46,6 +46,7 @@ function sampleInputs(choice: Sample | "batch" | "date"): Promise<SampleInput[]>
 export default function Editor({ guide }: { guide?: GuideIntro }) {
   const input = useRef<HTMLInputElement>(null);
   const reuse = useRef(false);
+  const [Workbench, setWorkbench] = useState(() => LazyWorkbench);
   const [session, setSession] = useState<{ photos: Shot[]; active: number }>({ photos: [], active: 0 });
   const [busy, loading] = useState(false),
     [error, say] = useState(""),
@@ -71,7 +72,14 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
       say("");
       try {
         // Fetch the editor alongside the selected photo, never on a landing-only visit.
-        void loadWorkbench().catch(() => {});
+        let ready: typeof LazyWorkbench | undefined;
+        if (!count) {
+          void loadWorkbench()
+            .then((module) => {
+              ready = module.default;
+            })
+            .catch(() => {}); // The lazy component can retry if still needed.
+        }
         const [{ openFile, openSample, openLab, errorText, readSelection }, inputs] = await Promise.all([
           import("../studio/photos"),
           typeof files === "string" && !isLab(files) ? sampleInputs(files) : [],
@@ -107,6 +115,10 @@ export default function Editor({ guide }: { guide?: GuideIntro }) {
         }
         if (errors.size) say([...errors].join(" "));
         if (next.length) {
+          // Skip a second Suspense wait when the editor arrived first. Never
+          // change component identity after mounting an editing session.
+          const loaded = ready;
+          if (loaded) setWorkbench(() => loaded);
           setSession((prev) => ({ photos: [...prev.photos, ...next], active: prev.photos.length }));
           track(method);
           window.scrollTo({ top: 0, behavior: "instant" });
