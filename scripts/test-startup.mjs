@@ -60,6 +60,7 @@ async function sampleBeforeScripts(browser) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const scripts = Promise.withResolvers();
   const requested = [];
+  const modules = [];
   page.setDefaultTimeout(5000);
   try {
     await page.route("**/*", async (route) => {
@@ -69,16 +70,26 @@ async function sampleBeforeScripts(browser) {
     });
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
+      if (path.endsWith(".js")) modules.push(path);
       if (/^\/(demo\/marks|samples\/(van|pet|summit|studio))\.webp$/.test(path)) requested.push(path);
     });
     await page.goto(baseURL, { waitUntil: "commit" });
     const button = page.locator('[data-sample="van"]');
     await button.waitFor();
+    const editor = (await page.locator("#sample-boot").getAttribute("data-editor")).split(" ");
+    assert(editor.some((path) => path.includes("Workbench-")));
+    assert(!modules.some((path) => editor.includes(path)), "Editor fetched before a photo was chosen");
     assert.deepEqual(requested, []);
     await button.tap();
     await page.locator(".picker-pending").waitFor();
+    const hints = await page.locator('link[rel="modulepreload"]').evaluateAll((links) =>
+      links.map((link) => new URL(link.href).pathname),
+    );
+    assert(editor.every((path) => hints.includes(path)), "Missing early editor download hints");
     scripts.resolve();
     await page.locator("canvas[data-paint]").waitFor();
+    assert.deepEqual(modules.filter((path) => editor.includes(path)).sort(), editor.sort());
+    assert(!modules.some((path) => path.startsWith("/_next/static/chunks/")), "Unexpected home router");
     assert.deepEqual(requested.sort(), ["/demo/marks.webp", "/samples/van.webp"]);
   } finally {
     scripts.resolve();

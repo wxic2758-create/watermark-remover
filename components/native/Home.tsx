@@ -14,6 +14,26 @@ import { samples } from "../studio/events";
 // cannot reuse fetch preloads won't download the same files twice.
 const earlySample = `(()=>{
   const boot=document.currentScript;
+  // The export lists the editor's modules. Once a visitor chooses to edit,
+  // overlap their download with the file picker or sample and early UI boot.
+  if(boot.dataset.editor){
+    const warm=e=>{
+      if(e && !e.target.closest?.('#photo,button[data-sample],a[href="#demo=batch"]'))return;
+      document.removeEventListener('click',warm,true);
+      document.removeEventListener('change',warm,true);
+      for(const path of boot.dataset.editor.split(' ')){
+        const link=document.createElement('link');
+        link.rel='modulepreload';
+        link.href=path;
+        document.head.appendChild(link);
+      }
+    };
+    if(document.getElementById('photo')?.files.length)warm();
+    else {
+      document.addEventListener('click',warm,true);
+      document.addEventListener('change',warm,true);
+    }
+  }
   let pending;
   const pick=e=>{
     const id=e.target.closest?.('button[data-sample]')?.dataset.sample;
@@ -47,9 +67,11 @@ export default function Home(p: NativeRouteProps) {
   const [how, batch, evidence, challenge] = p.content.sections;
   return (
     <Frame {...p}>
-      <Editor
-        sampleBoot={<script id="sample-boot" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: earlySample }} />}
-      />
+      <div id="home-editor" style={{ display: "contents" }}>
+        <Editor
+          sampleBoot={<script id="sample-boot" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: earlySample }} />}
+        />
+      </div>
       <div className="below-editor">
         <style>{sectionStyles}</style>
         <section className="wrap steps" id="how-it-works">
@@ -111,7 +133,9 @@ export default function Home(p: NativeRouteProps) {
             <div>
               <h2>{challenge.title}</h2>
               <p>{challenge.body}</p>
-              <ChallengeLink />
+              <div id="home-challenge" style={{ display: "contents" }}>
+                <ChallengeLink />
+              </div>
             </div>
           </div>
         </section>

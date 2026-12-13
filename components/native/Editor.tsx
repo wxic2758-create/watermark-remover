@@ -1,21 +1,14 @@
 "use client";
-import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Images } from "lucide-react";
-import { Hero, GuideHero, type GuideIntro } from "../studio/Hero";
+import { Hero, GuideHero, watchSectionPhotos, type GuideIntro } from "../studio/Hero";
 import { copy as t } from "@/lib/ui-strings";
 import { isSample, sampleUrl, track, type Sample } from "../studio/events";
 import type { SampleInput, Shot } from "../studio/photos";
 
 const loadWorkbench = () => import("../studio/Workbench");
-const LazyWorkbench = dynamic(loadWorkbench, {
-  ssr: false,
-  loading: () => (
-    <div className="wrap loading-room" role="status">
-      Opening editor…
-    </div>
-  ),
-});
+const LazyWorkbench = lazy(loadWorkbench);
+type WorkbenchView = (typeof import("../studio/Workbench"))["default"];
 type LabDemo = `lab-${Sample}`;
 type Demo = Sample | "batch" | "date" | LabDemo;
 const isLab = (s: unknown): s is LabDemo =>
@@ -48,7 +41,8 @@ function sampleInputs(choice: Sample | "batch" | "date", early?: EarlyRequests):
 export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; sampleBoot?: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const reuse = useRef(false);
-  const [Workbench, setWorkbench] = useState(() => LazyWorkbench);
+  const [Workbench, setWorkbench] = useState<WorkbenchView | typeof LazyWorkbench>(() => LazyWorkbench);
+  useEffect(watchSectionPhotos, []);
   const [session, setSession] = useState<{ photos: Shot[]; active: number }>({ photos: [], active: 0 });
   const [busy, loading] = useState(false),
     [error, say] = useState(""),
@@ -75,7 +69,7 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
       say("");
       try {
         // Fetch the editor alongside the selected photo, never on a landing-only visit.
-        let ready: typeof LazyWorkbench | undefined;
+        let ready: WorkbenchView | undefined;
         if (!count) {
           void loadWorkbench()
             .then((module) => {
@@ -259,11 +253,19 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
         </div>
       )}
       {count ? (
-        <Workbench
-          {...{ photos, active, choose, operating, busy, error }}
-          say={say}
-          update={(photos, active) => setSession({ photos, active })}
-        />
+        <Suspense
+          fallback={
+            <div className="wrap loading-room" role="status">
+              Opening editor…
+            </div>
+          }
+        >
+          <Workbench
+            {...{ photos, active, choose, operating, busy, error }}
+            say={say}
+            update={(photos, active) => setSession({ photos, active })}
+          />
+        </Suspense>
       ) : guide ? (
         <GuideHero
           guide={guide}

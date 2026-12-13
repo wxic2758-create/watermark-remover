@@ -26,6 +26,14 @@ export function Brand() {
   );
 }
 export function SiteHeader({ path }: { path: string }) {
+  return (
+    <header className="site-header">
+      <HeaderContents path={path} />
+    </header>
+  );
+}
+
+export function HeaderContents({ path }: { path: string }) {
   const [menu, toggle] = useState(false),
     [share, dialog] = useState(false);
   useEffect(() => {
@@ -44,7 +52,7 @@ export function SiteHeader({ path }: { path: string }) {
     };
   }, [menu]);
   return (
-    <header className="site-header">
+    <>
       <a className="skip" href="#main-content">
         {t.skip}
       </a>
@@ -91,7 +99,7 @@ export function SiteHeader({ path }: { path: string }) {
         </div>
       </div>
       {share && <ShareDialog close={() => dialog(false)} />}
-    </header>
+    </>
   );
 }
 export function SiteFooter() {

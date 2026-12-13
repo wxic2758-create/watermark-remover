@@ -99,33 +99,37 @@ export function PhotoDemo() {
 
 // Native lazy loading can start several screens ahead. Reuse the four sample
 // thumbnails until each illustration is close enough to need a larger image.
+export function watchSectionPhotos() {
+  const images = document.querySelectorAll<HTMLImageElement>(".below-editor img[data-preview]");
+  if (!images.length) return;
+  const upgrade = (image: HTMLImageElement) => {
+    if (image.dataset.preview) image.src = image.dataset.preview;
+  };
+  if (typeof IntersectionObserver === "undefined") {
+    images.forEach(upgrade);
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        upgrade(entry.target as HTMLImageElement);
+      }
+    },
+    { rootMargin: "240px 0px" },
+  );
+  images.forEach((image) => observer.observe(image));
+  return () => observer.disconnect();
+}
+
 export function SectionPhoto({ sample, wide = false }: { sample: Sample; wide?: boolean }) {
-  const photo = useRef<HTMLImageElement>(null);
-  const [nearby, setNearby] = useState(false);
-  useEffect(() => {
-    const el = photo.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setNearby(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        observer.disconnect();
-        setNearby(true);
-      },
-      { rootMargin: "240px 0px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   const large = wide && sample === "summit";
   const source = large ? preview.summit[704] : preview[sample][416];
   return (
     <img
-      ref={photo}
-      src={nearby ? source : sampleUrl(sample, true)}
+      data-preview={source}
+      src={sampleUrl(sample, true)}
       width={large ? 704 : 416}
       height={large ? 528 : 312}
       loading="lazy"
