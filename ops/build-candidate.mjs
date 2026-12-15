@@ -33,8 +33,9 @@ const main = "refs/heads/main";
 const repo = "https://github.com/wxic2758-create/watermark-remover.git";
 const site = "https://watermarkremovernow.com/";
 const policy = git("rev-parse", "HEAD");
-assert(!git("status", "--porcelain"), "Need a clean policy checkout");
 function inspect() {
+  assert.equal(git("rev-parse", "HEAD"), policy, "Policy revision changed");
+  assert(!git("status", "--porcelain"), "Need a clean policy checkout");
   const response = execFileSync(
     "curl",
     ["-q", "-fsSi", "--max-time", "25", "-H", "Cache-Control: no-cache", site],
@@ -59,6 +60,7 @@ function inspect() {
     head,
     mode === "merged" ? base : current,
     remote.get(tag),
+    policy,
   );
   if (mode === "merged") {
     assert.match(current, /^[a-f0-9]{40}$/);

@@ -86,7 +86,13 @@ function verifyTemplates(ref) {
   );
 }
 
-export function verifySource(base, head, currentMain, live) {
+export function verifySource(
+  base,
+  head,
+  currentMain,
+  live,
+  policy = git("rev-parse", "HEAD"),
+) {
   for (const ref of [base, head, currentMain, live])
     assert.match(ref, sha, "Need a full commit SHA");
   assert.equal(base, currentMain, "Stale base, start again from GitHub main");
@@ -125,11 +131,12 @@ export function verifySource(base, head, currentMain, live) {
   for (const file of files)
     assert(allowed.has(file), "Outside automatic policy: " + file);
   for (const file of changes(approved, head)) {
-    if (/^(ops\/|AGENTS\.md$)/.test(file)) continue;
     if (
-      file === "wrangler.toml" &&
+      /^(ops\/|AGENTS\.md$|wrangler\.toml$|\.github\/workflows\/non-ui\.yml$)/.test(
+        file,
+      ) &&
       git("rev-parse", head + ":" + file) ===
-        "883f48d79d92618ab8768a8975b89391ccb3ae22"
+        git("rev-parse", policy + ":" + file)
     )
       continue;
     assert(allowed.has(file), "Unreviewed drift from production: " + file);
@@ -152,7 +159,11 @@ export function inventory(root) {
     const stat = lstatSync(file);
     if (stat.isDirectory()) {
       const names = readdirSync(file).sort();
-      assert(names.length, "Empty package directory");
+      // Next may leave an empty build ID directory under dist/_next.
+      assert(
+        names.length || path.startsWith("dist/"),
+        "Empty package directory",
+      );
       for (const name of names) visit(path ? path + "/" + name : name);
     } else {
       assert(stat.isFile() && stat.nlink === 1, "Unsafe package entry");

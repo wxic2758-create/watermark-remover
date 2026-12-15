@@ -53,3 +53,32 @@ node ops/test-design-deploy.mjs
 This test invokes only Wrangler dry runs. It accepts an SEO description edit and rejects both an injected style and a layout change. Production must use the checked commit, exact tested output and `--env production` with the original custom domains and D1 binding. The separate preview environment can show unapproved work. Never promote its assets directly.
 
 Repository scripts alone cannot restrict a deployer that can replace the configuration, use an older snapshot, upload a Worker directly or switch a version's traffic. Keep automation paused until the service enforces this check from a trusted revision or requires owner approval for each exact release. Confirm the effective Shipsite version, its build output, job state and the serving Worker independently. A source registration or a GitHub import with no release does not replace the live project's build baseline.
+
+## Independent candidate builder
+
+Keep the proposer limited to proposing a change. Run these commands in a separate, disposable full clone at a pinned policy commit chosen by the release administrator. Install the locked dependencies and Playwright browsers there. Fetch the proposal into a local branch without checking it out. The builder needs public read access and a clean home with no cloud or repository credentials. Do not run it in a proposal checkout, a shared development directory or a privileged Actions job.
+
+```sh
+set -eu
+git fetch origin main --tags
+git fetch origin "refs/pull/$NUMBER/head:refs/heads/proposal"
+base=$(git rev-parse origin/main)
+head=$(git rev-parse refs/heads/proposal)
+test "$head" = "$EXPECTED_PR_SHA"
+node --test ops/non-ui.test.mjs ops/verify-export.test.mjs
+node ops/build-candidate.mjs inspect "$base" "$head"
+node ops/build-candidate.mjs build "$base" "$head" "$NEW_OUTPUT_DIR"
+```
+
+The first automatic path accepts synchronized search descriptions and bounded cache times for the sitemap and AI discovery files. A proposal must match exact source templates before checkout. Route changes, arbitrary code, visible copy, styling, other assets, dependencies and release plumbing require separate review. This includes new content pages using existing components. The PR workflow gives early feedback only.
+
+The build repeats source checks against the canonical main branch and the live annotated tag. It runs the full tests, design checks and production packaging in a fresh directory. The receipt binds the policy revision, starting main, candidate commit and tree, live Worker, deployed release, build marker, bundled module, configuration and every exported file. Capture the printed SHA-256 directly in a protected record held independently of the proposal and package. Discard failed or partial builds. Never accept a proposer-supplied digest.
+
+```sh
+node ops/build-candidate.mjs verify "$base" "$head" "$OUTPUT_DIR" "$TRUSTED_SHA256"
+# After a separately authorized merge, in the same pinned policy checkout
+git fetch origin main --tags
+node ops/build-candidate.mjs merged "$base" "$head" "$OUTPUT_DIR" "$TRUSTED_SHA256"
+```
+
+Both checks are read-only. Before release, the independent publisher must require the protected record, current main with the exact tested tree, unchanged serving version and full traffic on that version. Hold the verified package immutable. Upload only the prebuilt module and static bytes to the existing site with the reviewed production bindings. Never execute scripts from the package, rebuild it in the publisher or switch traffic to a different version. Preserve release tags and check the live site as above. The initial installation grants no publisher permissions and does not change approval rules. Keep automatic releases disabled until alternate uploads, restores and traffic changes are denied to the proposer and a failing candidate has been rejected at that boundary.
