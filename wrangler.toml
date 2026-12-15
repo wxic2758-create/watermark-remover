@@ -4,6 +4,10 @@ compatibility_date = "2026-07-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
+# Both the default target and env.production address the live Worker.
+[build]
+command = "node ops/check-design.mjs"
+
 [assets]
 directory = "dist"
 binding = "ASSETS"
@@ -25,6 +29,9 @@ SHIPSITE_ENVIRONMENT = "production"
 [env.preview]
 name = "shipsite-site-prj-3f73311c-626-watermark-remov-preview"
 workers_dev = true
+
+[env.preview.build]
+command = ""
 
 [env.preview.assets]
 directory = "dist"

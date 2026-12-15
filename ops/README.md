@@ -37,3 +37,19 @@ This compares every exported file against the Git tree, including binary assets 
 The site's older launch and its saved jobs predate this baseline. Shipsite's build check uses its own saved source. A GitHub link, a registered import source or a successful workflow run alone cannot prove source parity. Check the actual source snapshot and current GitHub tree before resuming automated edits or publishing from Shipsite. Require a reviewed change based on current main if source parity is uncertain. Never restore the old launch over the production domain.
 
 GitHub blocks deletion and force pushes on `main`. Integrations need an approved pull request. The repository owner retains direct updates. The checks above are manual release checks. A direct Cloudflare deployment is outside GitHub's branch rules.
+
+## Design approval for this site
+
+The approved reference is [production-wmrn-352e470484e2](https://github.com/wxic2758-create/watermark-remover/tree/production-wmrn-352e470484e2). Preserve the orange eraser and wordmark, paper background, ink text, Inter, Manrope and Caveat, spacing, corner radii and shadows. Reuse the existing header, footer, mobile menu, homepage controls, editor and shared styles. Use the same components on new pages. Refer changes to the design or its reference measurements to the site owner.
+
+The production Wrangler build hook runs `ops/check-design.mjs` before packaging. The full release check also invokes it with `--built`. The hook requires a clean checkout with the approved release in its history, a production export for that source and the Playwright browsers. It checks stylesheets, fonts, image assets, inline styling, branding, navigation and layout measurements from the approved site at 1440 × 960 in Chromium and 390 × 844 in WebKit. It opens the editor, repairs the sample and checks the export controls. Every configured page must retain the shared navigation and fit the viewport. A mismatch stops the command. Investigate platform differences in the pinned browser versions before proposing a new reference.
+
+After building, exercise the actual pre-upload hook in an isolated local clone.
+
+```sh
+node ops/test-design-deploy.mjs
+```
+
+This test invokes only Wrangler dry runs. It accepts an SEO description edit and rejects both an injected style and a layout change. Production must use the checked commit, exact tested output and `--env production` with the original custom domains and D1 binding. The separate preview environment can show unapproved work. Never promote its assets directly.
+
+Repository scripts alone cannot restrict a deployer that can replace the configuration, use an older snapshot, upload a Worker directly or switch a version's traffic. Keep automation paused until the service enforces this check from a trusted revision or requires owner approval for each exact release. Confirm the effective Shipsite version, its build output, job state and the serving Worker independently. A source registration or a GitHub import with no release does not replace the live project's build baseline.
