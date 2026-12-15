@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -32,7 +33,7 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
     cmd("checkout", "--quiet", "--detach", start);
     for (const [file, change] of Object.entries(edits)) {
       const path = join(dir, file);
-      const data = readFileSync(path, "utf8");
+      const data = existsSync(path) ? readFileSync(path, "utf8") : "";
       const output = change(data);
       assert.notEqual(output, data);
       writeFileSync(path, output);
@@ -60,10 +61,10 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
     }
   };
   const home = "content/home.json";
-  const description = JSON.parse(readFileSync(home)).description;
+  const homeDescription = JSON.parse(readFileSync(home)).description;
   const seo = (s) =>
     s.replaceAll(
-      description,
+      homeDescription,
       "Edit photos privately in your browser and save the results as a ZIP.",
     );
   const rule = (seconds) =>
@@ -80,6 +81,122 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
   };
   const backend = (s) => replaceCache(s, existing(s) === 300 ? 60 : 300);
   const good = candidate({ [home]: seo, "lib/site-config.json": seo });
+  const encode = (data) => JSON.stringify(data, null, 2) + "\n";
+  const path = "/guides/inspect-pixels/";
+  const contentKey = "guide-inspect-pixels";
+  const title = "Inspect your photo repair at full size";
+  const description =
+    "Compare the repaired image against the original and check the changed pixels.";
+  const file = "content/" + contentKey + ".json";
+  const guide = (
+    body = "Open the change map and look for edits outside the original selection.",
+  ) => ({
+    "lib/site-config.json": (s) => {
+      const config = JSON.parse(s);
+      config.routes.push({
+        path,
+        contentKey,
+        title,
+        description,
+        index: true,
+        canonical: path,
+        navLabel: "Inspect a repair",
+        role: "guide",
+        routeArchetype: "article_guide",
+        indexPolicy: "index",
+        publicExposure: true,
+        coverageMode: "direct_screen",
+        lastModified: "2026-12-15",
+      });
+      return encode(config);
+    },
+    [file]: () =>
+      encode({
+        title,
+        description,
+        h1: title,
+        heroText: description,
+        ctas: [],
+        sections: [{ id: "guide-map", title: "Inspect the pixels", body }],
+      }),
+  });
+  const added = candidate(guide());
+  await t.test("Allow an append-only shared guide", () =>
+    assert.deepEqual(check(added).files, [file, "lib/site-config.json"]),
+  );
+  await t.test("Reject editing a published guide", () =>
+    assert.throws(
+      () =>
+        check(
+          candidate(
+            { [file]: (s) => s.replace("look for edits", "look for changes") },
+            added,
+          ),
+          added,
+          added,
+        ),
+      /Outside automatic policy/,
+    ),
+  );
+  await t.test("Reject embedded guide links", () =>
+    assert.throws(
+      () => check(candidate(guide("[Open this page](https://example.org)"))),
+      /plain guide text/,
+    ),
+  );
+  for (const [label, overrides, reason] of [
+    [
+      "an unrelated canonical URL",
+      { canonical: "/" },
+      /Invalid guide metadata/,
+    ],
+    ["a reserved route", { path: "/contact/" }, /Invalid guide path/],
+    [
+      "an impossible sitemap date",
+      { lastModified: "2026-02-30" },
+      /Invalid sitemap date/,
+    ],
+    ["an unindexed guide", { index: false }, /Invalid guide metadata/],
+  ]) {
+    await t.test("Reject " + label, () => {
+      const edits = guide();
+      const config = edits["lib/site-config.json"];
+      edits["lib/site-config.json"] = (s) => {
+        const value = JSON.parse(config(s));
+        Object.assign(value.routes.at(-1), overrides);
+        return encode(value);
+      };
+      assert.throws(() => check(candidate(edits)), reason);
+    });
+  }
+  await t.test("Reject a guide with a changed menu", () =>
+    assert.throws(
+      () =>
+        check(
+          candidate({
+            ...guide(),
+            "lib/site-config.json": (s) =>
+              encode({
+                ...JSON.parse(guide()["lib/site-config.json"](s)),
+                nav: [],
+              }),
+          }),
+        ),
+      /Unexpected content/,
+    ),
+  );
+  await t.test("Reject an editor change alongside a guide", () =>
+    assert.throws(
+      () =>
+        check(
+          candidate({
+            ...guide(),
+            "components/studio/Workbench.tsx": (s) => s + "\nthrow Error()\n",
+          }),
+        ),
+      /Outside automatic policy/,
+    ),
+  );
   await t.test("Allow consistent search metadata", () =>
     assert.equal(check(good).files.length, 2),
   );
