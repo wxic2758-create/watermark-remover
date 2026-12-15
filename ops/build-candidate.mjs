@@ -18,6 +18,7 @@ import {
   inventory,
   verifyPackage,
   verifySource,
+  visualDigest,
 } from "./non-ui.mjs";
 
 const [mode, base, head, output, expected, ...rest] = process.argv.slice(2);
@@ -33,6 +34,15 @@ const main = "refs/heads/main";
 const repo = "https://github.com/wxic2758-create/watermark-remover.git";
 const site = "https://watermarkremovernow.com/";
 const policy = git("rev-parse", "HEAD");
+// The independent runner must first select this revision outside the checkout.
+// The PR's inspect job is advisory and cannot issue or verify a receipt.
+if (mode !== "inspect") {
+  assert.equal(
+    policy,
+    process.env.WMRN_POLICY_SHA,
+    "Missing or mismatched external policy SHA",
+  );
+}
 function inspect() {
   assert.equal(git("rev-parse", "HEAD"), policy, "Policy revision changed");
   assert(!git("status", "--porcelain"), "Need a clean policy checkout");
@@ -138,6 +148,13 @@ if (mode === "build") {
     cpSync(join(cwd, "wrangler.toml"), join(bundle, "wrangler.toml"));
     cpSync(join(tmp, "pack/worker.js"), join(bundle, "worker.mjs"));
     const files = inventory(bundle);
+    assert.equal(
+      visualDigest(files),
+      JSON.parse(
+        readFileSync(new URL("./design-baseline.json", import.meta.url)),
+      ).files.assets,
+      "Packaged visual asset paths or bytes differ from the approved release",
+    );
     assert.deepEqual(inspect(), source, "Release state changed while building");
     const bytes = JSON.stringify({ source, marker, files }, null, 2) + "\n";
     writeFileSync(receipt, bytes, { flag: "wx" });

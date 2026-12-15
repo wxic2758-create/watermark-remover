@@ -1,12 +1,12 @@
-name = "shipsite-site-prj-3f73311c-626-watermark-remov"
+name = "wmrn-local-only"
 main = "worker.mjs"
 compatibility_date = "2026-07-01"
 compatibility_flags = ["nodejs_compat"]
-workers_dev = true
+workers_dev = false
 
-# Both the default target and env.production address the live Worker.
+# An unnamed environment is for wrangler dev only.
 [build]
-command = "node ops/check-design.mjs"
+command = "node ops/require-dev.mjs"
 
 [assets]
 directory = "dist"
@@ -23,8 +23,8 @@ enabled = true
 binding = "CF_VERSION_METADATA"
 
 [vars]
-NEXT_PUBLIC_SITE_URL = "https://watermarkremovernow.com"
-SHIPSITE_ENVIRONMENT = "production"
+NEXT_PUBLIC_SITE_URL = "http://localhost:8787"
+SHIPSITE_ENVIRONMENT = "preview"
 
 [env.preview]
 name = "shipsite-site-prj-3f73311c-626-watermark-remov-preview"
@@ -52,6 +52,9 @@ SHIPSITE_ENVIRONMENT = "preview"
 [env.production]
 name = "shipsite-site-prj-3f73311c-626-watermark-remov"
 workers_dev = true
+
+[env.production.build]
+command = "node ops/check-design.mjs"
 
 [env.production.assets]
 directory = "dist"

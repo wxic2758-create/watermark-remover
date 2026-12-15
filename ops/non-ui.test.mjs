@@ -18,6 +18,7 @@ import {
   inventory,
   verifyPackage,
   verifySource,
+  visualDigest,
 } from "./non-ui.mjs";
 
 test("Check complete candidate trees before checkout or execution", async (t) => {
@@ -27,8 +28,8 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
   execFileSync("git", ["clone", "--local", "--no-hardlinks", "-q", ".", dir]);
   const cmd = (...args) =>
     execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
-  function candidate(edits) {
-    cmd("checkout", "--quiet", "--detach", base);
+  function candidate(edits, start = base) {
+    cmd("checkout", "--quiet", "--detach", start);
     for (const [file, change] of Object.entries(edits)) {
       const path = join(dir, file);
       const data = readFileSync(path, "utf8");
@@ -65,11 +66,19 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
       description,
       "Edit photos privately in your browser and save the results as a ZIP.",
     );
-  const backend = (s) =>
-    s.replace(
-      '  if (["/favicon.svg"',
-      '  if (["/llms.txt", "/llms-full.txt", "/sitemap.xml"].includes(pathname)) return "public, max-age=300, must-revalidate";\n  if (["/favicon.svg"',
-    );
+  const rule = (seconds) =>
+    `  if (["/llms.txt", "/llms-full.txt", "/sitemap.xml"].includes(pathname)) return "public, max-age=${seconds}, must-revalidate";\n`;
+  const durations = [60, 120, 300];
+  const existing = (s) =>
+    durations.find((seconds) => s.includes(rule(seconds)));
+  const replaceCache = (s, seconds) => {
+    const previous = existing(s);
+    const anchor = '  if (["/favicon.svg"';
+    return previous
+      ? s.replace(rule(previous), rule(seconds))
+      : s.replace(anchor, rule(seconds) + anchor);
+  };
+  const backend = (s) => replaceCache(s, existing(s) === 300 ? 60 : 300);
   const good = candidate({ [home]: seo, "lib/site-config.json": seo });
   await t.test("Allow consistent search metadata", () =>
     assert.equal(check(good).files.length, 2),
@@ -79,6 +88,22 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
       "worker.mjs",
     ]),
   );
+  for (const seconds of durations) {
+    await t.test(`Replace one existing ${seconds}s cache rule`, () => {
+      const start =
+        existing(readFileSync("worker.mjs", "utf8")) === seconds
+          ? base
+          : candidate({ "worker.mjs": (s) => replaceCache(s, seconds) });
+      const head = candidate({ "worker.mjs": backend }, start);
+      const worker = cmd("show", head + ":worker.mjs");
+      assert.notEqual(existing(worker), seconds);
+      assert.equal(
+        worker.split('["/llms.txt", "/llms-full.txt", "/sitemap.xml"]').length,
+        2,
+      );
+      assert.deepEqual(check(head, start, start).files, ["worker.mjs"]);
+    });
+  }
   await t.test("Reject stale main", () =>
     assert.throws(() => check(good, approved), /Stale base/),
   );
@@ -102,6 +127,29 @@ test("Check complete candidate trees before checkout or execution", async (t) =>
       /Unexpected content/,
     ],
     ["inconsistent metadata", home, seo, /Unexpected content/],
+    [
+      "duplicate cache rule",
+      "worker.mjs",
+      (s) => {
+        const changed = backend(s);
+        const line = rule(existing(changed));
+        return changed.replace(line, line + line);
+      },
+      /Worker change/,
+    ],
+    [
+      "extended cache scope",
+      "worker.mjs",
+      (s) =>
+        backend(s).replace('"/sitemap.xml"]', '"/sitemap.xml", "/robots.txt"]'),
+      /Worker change/,
+    ],
+    [
+      "wrong cache route",
+      "worker.mjs",
+      (s) => backend(s).replace('"/sitemap.xml"]', '"/pricing/"]'),
+      /Worker change/,
+    ],
     [
       "arbitrary Worker logic",
       "worker.mjs",
@@ -150,10 +198,30 @@ test("An external digest binds every file and the source identity", (t) => {
   mkdirSync(join(dir, "dist"));
   for (const file of ["dist/index.html", "worker.mjs", "wrangler.toml"])
     writeFileSync(join(dir, file), file);
+  mkdirSync(join(dir, "dist/preview"));
+  const before = join(dir, "dist/preview/before-704.avif");
+  const after = join(dir, "dist/preview/after-704.avif");
+  writeFileSync(before, "A");
+  writeFileSync(after, "B");
   const source = { base: "a", head: "b", worker: "c" };
   const receipt = JSON.stringify({ source, files: inventory(dir) });
   const trusted = digest(receipt);
   verifyPackage(dir, receipt, trusted, source);
+  const baseline = visualDigest(inventory(dir));
+  assert.equal(
+    baseline,
+    visualDigest(Object.fromEntries(Object.entries(inventory(dir)).reverse())),
+  );
+  writeFileSync(before, "B");
+  writeFileSync(after, "A");
+  assert.notEqual(visualDigest(inventory(dir)), baseline);
+  assert.throws(
+    () => verifyPackage(dir, receipt, trusted, source),
+    /Artifact bytes/,
+  );
+  writeFileSync(before, "A");
+  writeFileSync(after, "B");
+  assert.equal(visualDigest(inventory(dir)), baseline);
   assert.throws(
     () => verifyPackage(dir, receipt, "", source),
     /Missing trusted/,

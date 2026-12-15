@@ -50,16 +50,22 @@ After building, exercise the actual pre-upload hook in an isolated local clone.
 node ops/test-design-deploy.mjs
 ```
 
-This test invokes only Wrangler dry runs. It accepts an SEO description edit and rejects both an injected style and a layout change. Production must use the checked commit, exact tested output and `--env production` with the original custom domains and D1 binding. The separate preview environment can show unapproved work. Never promote its assets directly.
+The unnamed target is local only. With no environment selected, `wrangler dev` keeps working and the default custom build rejects packaging. The default name has no production routes or D1. Select `--env preview` for the existing preview Worker and database. Select `--env production` explicitly for production packaging with the original custom domains, D1 and design hook. Keep `CLOUDFLARE_ENV` unset so that an ambient environment cannot select a target. Never promote preview assets directly.
+
+The test reads the resolved targets, simulates the dev hook and uses Wrangler dry runs only. It checks both D1 bindings and the production routes. It accepts the unchanged export and a description edit, and rejects swapped image bytes, a renamed image, an injected style and a layout change. The approved visual digest pairs each sorted `dist/…` path with its SHA-256 using the same names and bytes as the packaged file inventory. This includes fonts, stylesheets and images. The path-aware reference was checked against 107 assets from the live Worker serving `wmrn-352e470484e2`. Other design references are unchanged.
 
 Repository scripts alone cannot restrict a deployer that can replace the configuration, use an older snapshot, upload a Worker directly or switch a version's traffic. Keep automation paused until the service enforces this check from a trusted revision or requires owner approval for each exact release. Confirm the effective Shipsite version, its build output, job state and the serving Worker independently. A source registration or a GitHub import with no release does not replace the live project's build baseline.
 
 ## Independent candidate builder
 
-Keep the proposer limited to proposing a change. Run these commands in a separate, disposable full clone at a pinned policy commit chosen by the release administrator. Install the locked dependencies and Playwright browsers there. Fetch the proposal into a local branch without checking it out. The builder needs public read access and a clean home with no cloud or repository credentials. Do not run it in a proposal checkout, a shared development directory or a privileged Actions job.
+Keep the proposer limited to proposing a change. Run these commands in a separate, disposable full clone. The external runner must supply a protected full `WMRN_POLICY_SHA` chosen by the release administrator, then check out and verify that revision **before** executing repository code. Never derive this value from the PR, its checks, the local HEAD or the package. Install locked dependencies and Playwright browsers at the trusted revision. The builder needs public read access and a clean home with no cloud or repository credentials. Do not run it in a proposal checkout, a shared development directory or a privileged Actions job.
 
 ```sh
 set -eu
+test -n "${WMRN_POLICY_SHA:?Missing protected policy revision}"
+git checkout --detach "$WMRN_POLICY_SHA"
+test "$(git rev-parse HEAD)" = "$WMRN_POLICY_SHA"
+export WMRN_POLICY_SHA
 git fetch origin main --tags
 git fetch origin "refs/pull/$NUMBER/head:refs/heads/proposal"
 base=$(git rev-parse origin/main)
@@ -70,7 +76,7 @@ node ops/build-candidate.mjs inspect "$base" "$head"
 node ops/build-candidate.mjs build "$base" "$head" "$NEW_OUTPUT_DIR"
 ```
 
-The first automatic path accepts synchronized search descriptions and bounded cache times for the sitemap and AI discovery files. A proposal must match exact source templates before checkout. Route changes, arbitrary code, visible copy, styling, other assets, dependencies and release plumbing require separate review. This includes new content pages using existing components. The PR workflow gives early feedback only.
+The first automatic path accepts synchronized search descriptions and a single 60, 120 or 300 second cache rule for the sitemap and both AI discovery files. A proposal must match exact source templates before checkout. Route changes, arbitrary code, visible copy, styling, other assets, dependencies and release plumbing require separate review. This includes new content pages using existing components. A proposer can change the PR workflow. Its checks give early feedback only. On the installation PR the base lacks the inspector and the eligibility step prints a notice without testing eligibility.
 
 The build repeats source checks against the canonical main branch and the live annotated tag. It runs the full tests, design checks and production packaging in a fresh directory. The receipt binds the policy revision, starting main, candidate commit and tree, live Worker, deployed release, build marker, bundled module, configuration and every exported file. Capture the printed SHA-256 directly in a protected record held independently of the proposal and package. Discard failed or partial builds. Never accept a proposer-supplied digest.
 

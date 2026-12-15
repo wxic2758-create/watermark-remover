@@ -1,7 +1,8 @@
 // Measure the exported site through its own Worker. Requests stay on loopback.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { visualDigest } from "./non-ui.mjs";
 import { launch } from "../scripts/browser.mjs";
 import { serve } from "../scripts/local-site.mjs";
 
@@ -12,15 +13,6 @@ const routes = () =>
   JSON.parse(read("lib/site-config.json")).routes.map((r) => r.path);
 
 export function exportedDesign() {
-  const assets = readdirSync("dist", { recursive: true, withFileTypes: true })
-    .filter(
-      (f) =>
-        f.isFile() &&
-        (/\.(css|woff2?)$/.test(f.name) ||
-          /^dist\/(brand|demo|samples|preview)(\/|$)/.test(f.parentPath)),
-    )
-    .map((f) => hash(readFileSync(f.parentPath + "/" + f.name)))
-    .sort();
   const sheets = new Set();
   const inline = new Set();
   for (const path of routes()) {
@@ -35,7 +27,7 @@ export function exportedDesign() {
     );
   }
   return {
-    assets: fingerprint(assets),
+    assets: visualDigest(),
     inlineStyles: fingerprint([...inline].sort()),
     sheets: fingerprint([...sheets].sort()),
   };

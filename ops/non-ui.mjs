@@ -150,9 +150,9 @@ export function verifySource(
   return { base, head, live, tree: git("rev-parse", head + "^{tree}"), files };
 }
 
-// Only a protected builder may record this digest. Never read an expected
-// digest from inside a transferred artifact or accept a candidate attestation.
-export function inventory(root) {
+// Use identical root-relative, slash-separated keys for static exports and
+// transferred bundles, regardless of the host's path separator.
+function fileHashes(root, start) {
   const files = {};
   function visit(path) {
     const file = join(root, path);
@@ -176,7 +176,26 @@ export function inventory(root) {
       files[path] = digest(readFileSync(file));
     }
   }
-  visit("");
+  visit(start);
+  return files;
+}
+
+export function visualDigest(files = fileHashes(".", "dist")) {
+  const paths = Object.keys(files)
+    .filter(
+      (path) =>
+        /^dist\/(brand|demo|samples|preview)\//.test(path) ||
+        /\.(?:css|woff2?|otf|ttf|avif|webp|jpe?g|gif|png|svg|ico)$/i.test(path),
+    )
+    .sort();
+  assert(paths.length, "No protected visual assets");
+  return digest(JSON.stringify(paths.map((path) => [path, files[path]])));
+}
+
+// Only a protected builder may record this digest. Never read an expected
+// digest from inside a transferred artifact or accept a candidate attestation.
+export function inventory(root) {
+  const files = fileHashes(root, "");
   for (const path of ["worker.mjs", "wrangler.toml", "dist/index.html"])
     assert(files[path], "Missing " + path);
   return files;
