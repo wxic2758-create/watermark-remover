@@ -29,6 +29,17 @@ test("release exports match the complete committed tree", (t) => {
   );
   assert.equal(verifyExport(file), entries.length);
 
+  const prefixed = Object.fromEntries(
+    entries.map(([path, data]) => ["repo-main/" + path, data]),
+  );
+  prefixed["repo-main/worker.mjs"] = Uint8Array.from(files["worker.mjs"]);
+  prefixed["repo-main/worker.mjs"][0] ^= 1;
+  put(prefixed);
+  assert.throws(
+    () => verifyExport(file),
+    (err) => err.message.includes("worker.mjs"),
+  );
+
   // Preserve file count and size to catch comparisons that only inspect metadata.
   for (const name of ["worker.mjs", "public/demo/input.webp"]) {
     const changed = files[name].slice();
