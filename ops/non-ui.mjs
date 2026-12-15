@@ -32,12 +32,140 @@ function blob(ref, file) {
   return bytes.toString();
 }
 
+const encode = (data) => JSON.stringify(data, null, 2) + "\n";
+
+// New guides supply plain text to the pinned Frame. Never accept markup,
+// arbitrary components, links, schema, embedded assets or navigation edits.
+function checkGuides(base, head, routes, policy) {
+  const originalCount = JSON.parse(blob(approved, "lib/site-config.json"))
+    .routes.length;
+  const previous = JSON.parse(blob(base, "lib/site-config.json")).routes;
+  const extra = routes.slice(originalCount);
+  const prior = previous.slice(originalCount);
+  assert.deepEqual(
+    extra.slice(0, prior.length),
+    prior,
+    "Previously published guide changed",
+  );
+  if (extra.length) {
+    const registry = "components/native/registry.tsx";
+    assert.equal(
+      git("rev-parse", base + ":" + registry),
+      git("rev-parse", policy + ":" + registry),
+      "Install the approved guide template first",
+    );
+  }
+  const files = [];
+  function plain(value, min, max) {
+    assert(
+      typeof value === "string" &&
+        value.length >= min &&
+        value.length <= max &&
+        value.trim() === value &&
+        /[\p{L}\p{N}]/u.test(value) &&
+        /^[\p{L}\p{M}\p{N} .,!?%()'’:+/–—|“”-]+$/u.test(value) &&
+        !value.includes("://") &&
+        !/\S{48}/u.test(value),
+      "Expected plain guide text",
+    );
+  }
+  for (const [index, route] of extra.entries()) {
+    const { path, contentKey, title, description, navLabel, lastModified } =
+      route;
+    const slug = /^\/guides\/([a-z0-9]+(?:-[a-z0-9]+)*)\/$/.exec(path)?.[1];
+    assert(
+      typeof path === "string" &&
+        slug &&
+        slug.length <= 64 &&
+        contentKey === "guide-" + slug,
+      "Invalid guide path",
+    );
+    assert(
+      typeof lastModified === "string" &&
+        /^\d{4}-\d\d-\d\d$/.test(lastModified) &&
+        Number.isFinite(Date.parse(lastModified)) &&
+        new Date(lastModified).toISOString().slice(0, 10) === lastModified,
+      "Invalid sitemap date",
+    );
+    plain(title, 10, 95);
+    plain(description, 40, 180);
+    plain(navLabel, 3, 50);
+    assert.deepEqual(
+      route,
+      {
+        path,
+        contentKey,
+        title,
+        description,
+        index: true,
+        canonical: path,
+        navLabel,
+        role: "guide",
+        routeArchetype: "article_guide",
+        indexPolicy: "index",
+        publicExposure: true,
+        coverageMode: "direct_screen",
+        lastModified,
+      },
+      "Invalid guide metadata",
+    );
+    const file = "content/" + contentKey + ".json";
+    if (index >= prior.length) {
+      assert(
+        !git("ls-tree", base, "--", file),
+        "Cannot reuse existing content",
+      );
+    }
+    files.push(file);
+    const raw = blob(head, file);
+    const { h1, heroText, sections } = JSON.parse(raw);
+    plain(h1, 5, 85);
+    plain(heroText, 20, 360);
+    assert(
+      Array.isArray(sections) && sections.length >= 1 && sections.length <= 12,
+      "Invalid guide sections",
+    );
+    const ids = new Set();
+    for (const section of sections) {
+      const { id, title, body } = section;
+      assert(
+        typeof id === "string" &&
+          /^guide-[a-z][a-z0-9-]{0,50}$/.test(id) &&
+          !ids.has(id),
+        "Invalid section id",
+      );
+      ids.add(id);
+      plain(title, 3, 90);
+      plain(body, 12, 1200);
+      assert.deepEqual(
+        section,
+        { id, title, body },
+        "Unexpected section fields",
+      );
+    }
+    assert(
+      raw === encode({ title, description, h1, heroText, ctas: [], sections }),
+      "Unexpected guide content",
+    );
+  }
+  for (const key of ["path", "contentKey", "title", "description"])
+    assert.equal(
+      new Set(routes.map((r) => r[key])).size,
+      routes.length,
+      "Duplicate route " + key,
+    );
+  return { files, added: files.slice(prior.length) };
+}
+
 // Require the exact file bytes the trusted template would emit. Parsing JSON
 // alone would silently discard duplicate keys and cannot verify executable code.
 function verifyTemplates(ref) {
   const config = "lib/site-config.json";
   const original = JSON.parse(blob(approved, config));
-  const proposed = JSON.parse(blob(ref, config));
+  const raw = blob(ref, config);
+  const proposed = JSON.parse(raw);
+  assert.equal(raw, encode(proposed), "Noncanonical route config");
+  proposed.routes = proposed.routes.slice(0, original.routes.length);
   const replacements = new Map();
   const descriptions = new Set();
   for (const [index, route] of original.routes.entries()) {
@@ -72,7 +200,7 @@ function verifyTemplates(ref) {
       },
     );
     assert(
-      blob(ref, file) === expected,
+      (file === config ? encode(proposed) : blob(ref, file)) === expected,
       "Unexpected content or inconsistent metadata in " + file,
     );
   }
@@ -128,11 +256,19 @@ export function verifySource(
       .filter(Boolean);
   const files = changes(base, head);
   assert(files.length, "No product change");
+  const guides = checkGuides(
+    base,
+    head,
+    JSON.parse(blob(head, "lib/site-config.json")).routes,
+    policy,
+  );
+  for (const file of guides.added) allowed.add(file);
   for (const file of files)
     assert(allowed.has(file), "Outside automatic policy: " + file);
+  for (const file of guides.files) allowed.add(file);
   for (const file of changes(approved, head)) {
     if (
-      /^(ops\/|AGENTS\.md$|wrangler\.toml$|\.github\/workflows\/non-ui\.yml$)/.test(
+      /^(ops\/|components\/native\/registry\.tsx$|AGENTS\.md$|wrangler\.toml$|\.github\/workflows\/non-ui\.yml$)/.test(
         file,
       ) &&
       git("rev-parse", head + ":" + file) ===
