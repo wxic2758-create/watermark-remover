@@ -107,6 +107,10 @@ function verify(marker) {
   if (mode === "--live")
     assert.equal(live, marker, "The site differs from the checked source");
   if (mode === "--built") {
+    execFileSync(process.execPath, ["ops/check-design.mjs"], {
+      stdio: "inherit",
+      timeout: 180000,
+    });
     const { routes } = JSON.parse(read("lib/site-config.json"));
     for (const { path } of routes) {
       const html = read("dist" + path + "index.html");
