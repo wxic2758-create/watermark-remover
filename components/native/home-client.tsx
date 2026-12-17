@@ -20,3 +20,6 @@ hydrateRoot(
 );
 hydrateRoot(document.querySelector(".site-header")!, <HeaderContents path="/" />);
 hydrateRoot(document.getElementById("home-challenge")!, <ChallengeLink />);
+
+import { conversion } from '../../lib/conversion';
+conversion('page_view');
