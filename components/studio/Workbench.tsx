@@ -1,4 +1,5 @@
 "use client";
+import { conversion } from '../../lib/conversion';
 import "@/app/editor.css";
 import { useState, useEffect, useRef, type RefObject } from "react";
 import {
@@ -401,6 +402,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     open(null);
     const ctl = new AbortController();
     operating.current = true;
+    conversion('task_start', {mode:plan?'batch':'local'});
     controller.current = ctl;
     const tasks = plan
       ? plan.flatMap((selection, index) => (selection ? [{ selection, index }] : []))
@@ -419,6 +421,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
       setView("after");
       adjusting(false);
       track(plan ? "batch_done" : "repair_done");
+      conversion('task_complete', {mode:plan?'batch':'local'});
     } catch (err) {
       if (ctl.signal.aborted) {
         track("repair_cancel");
@@ -453,6 +456,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         active,
       );
       track(zip ? "zip_download" : "photo_download");
+      conversion('export', {mode:zip?'batch':'local'});
       note(t.ready);
       open("saved");
     } catch {

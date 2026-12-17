@@ -1,3 +1,4 @@
+import { events as recordConversion } from './backend/conversion.mjs';
 import {contact} from "./backend/contact.mjs";
 // CSP script-src (CSP_SCRIPT_SRC wrangler var):
 //   unset / anything else -> no script-src of either kind (the default). The
@@ -119,6 +120,7 @@ export function cacheControlFor(pathname, status) {
 
 export default {
   async fetch(request, env) {
+    if (new URL(request.url).pathname === '/api/_site/events') return recordConversion(request,env);
     const incoming = new URL(request.url);
     if (incoming.hostname === "www.watermarkremovernow.com" && env.SHIPSITE_ENVIRONMENT === "production") {
       incoming.host = "watermarkremovernow.com";

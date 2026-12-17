@@ -1,0 +1,74 @@
+// One Worker and one authoritative project per production host. The request
+// cannot nominate a project or create a financial/entitlement event.
+const project = 'prj_3f73311c-626';
+const origin = 'https://watermarkremovernow.com';
+const steps = new Set(['page_view','task_start','task_complete','task_error','export','share','download']);
+const blocked = r => r.headers.get('DNT') === '1' || r.headers.get('Sec-GPC') === '1';
+const probe = r => r.headers.get('x-shipsite-probe') === '1';
+const headers = { 'Cache-Control':'private, no-store' };
+const reply = (status,error) => Response.json(error ? {error} : {ok:true}, {status,headers});
+const hex = async key => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(project + ':' + key));
+  return Array.from(new Uint8Array(digest,0,8), n=>n.toString(16).padStart(2,'0')).join('');
+};
+function insert(db,id,name,path,props) {
+  return db.prepare(`INSERT INTO shipsite_events(id,name,path,props,occurred_at,sid,shipsite_project_id)
+    VALUES(?,?,?,?,?,'',?) ON CONFLICT(id) DO NOTHING`).bind(
+    id,name,path,JSON.stringify(props),new Date().toISOString(),project);
+}
+function projectProps(name, fields) {
+  const props = {};
+  if (name === 'page_view' && fields.entrance === true) {
+    props.entrance = true;
+    if (/^(google|bing|yahoo|duckduckgo|chatgpt|perplexity|reddit|facebook|youtube|instagram|x|newsletter|producthunt)$/i.test(fields.utm_source || '') &&
+        typeof fields.utm_source === 'string') props.utm_source = fields.utm_source.toLowerCase();
+  }
+  if (['sample','file','play','local','batch','text','table','scan','clip','form','lookup','quiz','resize','export','share','invite','download'].includes(fields.mode)) props.mode=fields.mode;
+  if (['csv','xlsx','pdf','png','jpg','json','tsv','mp3','wav','zip','midi','mp4','webm'].includes(fields.format)) props.format=fields.format;
+  return props;
+}
+export async function events(request,env) {
+  if (env.SHIPSITE_ENVIRONMENT !== 'production' || env.NEXT_PUBLIC_SITE_URL !== origin ||
+      new URL(request.url).origin !== origin) return reply(404,'unavailable');
+  if (request.method==='HEAD') return new Response(null,{status:204,headers});
+  if (request.method!=='POST') return reply(405,'method_not_allowed');
+  if (blocked(request)) return new Response(null,{status:204,headers});
+  if (request.headers.get('origin')!==origin) return reply(403,'invalid_origin');
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')
+    return reply(415,'unsupported_media_type');
+  if (Number(request.headers.get('content-length'))>4096) return reply(413,'body_too_large');
+  let body;
+  try {
+    const reader=request.body.getReader();
+    const bytes=new Uint8Array(4096);
+    let n=0;
+    while(true) {
+      const {done,value}=await reader.read();
+      if(done) break;
+      if (n+value.length>4096) { await reader.cancel(); return reply(413,'body_too_large'); }
+      bytes.set(value,n); n+=value.length;
+    }
+    body=JSON.parse(new TextDecoder().decode(bytes.subarray(0,n)));
+  } catch { return reply(400,'invalid_event'); }
+  const {name,path,props={}}=body || {};
+  if (!steps.has(name) || typeof path!=='string' || path.length>160 ||
+      !/^\/(?:[A-Za-z0-9_-]{1,64}\/){0,5}$/.test(path) || !props || typeof props!=='object' ||
+      Array.isArray(props)) return reply(400,'invalid_event');
+  const clean=projectProps(name,props);
+  if(!clean) return reply(400,'invalid_props');
+  if (probe(request) || props.probe===1) clean.probe=1;
+  try {
+    const db=env.DB;
+    const now=Date.now(), minute=Math.floor(now/60000);
+    const bucket=await hex('limit:'+minute+':'+(request.headers.get('cf-connecting-ip')||'unknown'));
+    const hit=await db.prepare(`INSERT INTO event_limits(bucket,expires,hits) VALUES(?,?,1)
+      ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<120`).bind(bucket,(minute+1)*60000).run();
+    if(!hit.meta.changes) return reply(429,'rate_limited');
+    const id='evt_'+crypto.randomUUID().replaceAll('-','').slice(-16);
+    await db.batch([db.prepare('DELETE FROM event_limits WHERE expires<=?').bind(now),
+      db.prepare('DELETE FROM shipsite_events WHERE shipsite_project_id=? AND occurred_at<?')
+        .bind(project,new Date(now-90*86400000).toISOString()),
+      insert(db,id,name,path,clean)]);
+    return reply(201);
+  } catch {return reply(503,'unavailable');}
+}
