@@ -79,7 +79,7 @@ function ChangeMap({
       <div className="dim">
         <Layer canvas={original} />
       </div>
-      <canvas ref={el} width={original.width} height={original.height} data-map="true" />
+      <canvas data-clarity-mask="true" ref={el} width={original.width} height={original.height} data-map="true" />
       {stage &&
         createPortal(
           <span className="map-caption" role="status">
@@ -381,7 +381,7 @@ export function CanvasStage({
           {view === "paint" || !result ? (
             <>
               <Layer canvas={original} />
-              <canvas
+              <canvas data-clarity-mask="true"
                 ref={mask}
                 className="mask"
                 width={width}

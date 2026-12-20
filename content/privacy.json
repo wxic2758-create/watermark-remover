@@ -23,7 +23,7 @@
     {
       "id": "session-replay",
       "title": "Microsoft Clarity session replay",
-      "body": "Replay stays off until you allow it separately. Microsoft receives masked scrolls and clicks, as well as browser and connection information, only on our public image preparation guide. The editor, images, private links and results are excluded. Clarity does not request analytics or advertising cookies. Do Not Track and Global Privacy Control keep it off. Change your [replay preferences](/session-replay/) at any time."
+      "body": "Microsoft Clarity uses native masking to measure clicks, scrolling and tool interactions. In eligible regions replay can start without analytics cookies. Uploaded images, filenames, private links and account information are masked. Use the controls below to change your choice. Do Not Track and Global Privacy Control keep replay off."
     },
     {
       "id": "messages",

@@ -500,7 +500,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
           <ArrowLeft size={18} /> <span>Back</span>
         </button>
         <div className="file-meta">
-          <strong title={shot.name}>{shot.name}</strong>
+          <strong data-clarity-mask="true" title={shot.name}>{shot.name}</strong>
           <span>
             {width} × {height} px
           </span>
@@ -539,11 +539,11 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                     type="button"
                     disabled={blocked}
                     aria-current={i === active}
-                    aria-label={"Photo " + (i + 1) + " — " + p.name + (p.out ? ", repaired" : "")}
+                    aria-label={"Photo " + (i + 1) + (p.out ? ", repaired" : "")}
                     data-repaired-file={p.out ? "true" : undefined}
                     onClick={() => jump(i)}
                   >
-                    <img src={p.thumb} width="64" height="52" alt="" />
+                    <img data-clarity-mask="true" src={p.thumb} width="64" height="52" alt="" />
                     {p.out ? (
                       <i>
                         <Check size={13} strokeWidth={3} />

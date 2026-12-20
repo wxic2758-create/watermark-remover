@@ -24,9 +24,7 @@ export function saveBlob(blob: Blob, name: string) {
     href = URL.createObjectURL(blob);
   a.href = href;
   a.download = name;
-  document.body.append(a);
   a.click();
-  a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
@@ -191,7 +189,7 @@ export function ShareDialog({
           {photo ? (
             <img
               className="share-preview"
-              src={photo.url}
+              data-clarity-mask="true" src={photo.url}
               alt={invite ? "Public challenge card with a QR code" : "Your comparison card preview"}
             />
           ) : (
