@@ -19,8 +19,8 @@ function Preview({ shot, marks }: { shot: Shot; marks: Stroke[] | null }) {
   }, [marks]);
   return (
     <span className="batch-scene">
-      <img src={shot.thumb} alt="" />
-      <canvas
+      <img data-clarity-mask="true" src={shot.thumb} alt="" />
+      <canvas data-clarity-mask="true"
         aria-hidden="true"
         width={Math.max(1, Math.round(scale * shot.width))}
         height={Math.max(1, Math.round(scale * shot.height))}

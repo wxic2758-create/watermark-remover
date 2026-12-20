@@ -74,6 +74,12 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                 <section id={s.id} key={s.id}>
                   <h2>{s.title}</h2>
                   <p>{renderCopy(s.body)}</p>
+                  {route.path === "/privacy/" && s.id === "session-replay" && (
+                    <div className="doc-actions" role="group" aria-label="Microsoft Clarity preferences">
+                      <button className="button" type="button" data-replay-choice="grant" aria-pressed="false">Allow session replay</button>
+                      <button className="button" type="button" data-replay-choice="deny" aria-pressed="false">Turn off session replay</button>
+                    </div>
+                  )}
                 </section>
               ))}
               {route.path !== "/contact/" && (
@@ -94,12 +100,13 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
         )}
       </main>
       <SiteFooter />
+      {!isPreviewDeployment() && <script src="/clarity-activity.js" defer />}
       {/* Queue events immediately with sanitized URLs. A slow analytics host
           must never hold the browser's page load open. */}
       {ga4 && (
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(location.hostname==='watermarkremovernow.com' && !navigator.globalPrivacyControl){
+            __html: `if(location.hostname==='watermarkremovernow.com' && !navigator.globalPrivacyControl && !['1','yes'].includes(navigator.doNotTrack)){
      window.dataLayer=window.dataLayer||[];
      window.gtag=function(){window.dataLayer.push(arguments)};
      const fields={page_location:location.origin+location.pathname,page_referrer:document.referrer.split(/[?#]/)[0],allow_google_signals:false,allow_ad_personalization_signals:false};
