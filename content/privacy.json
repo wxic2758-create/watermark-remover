@@ -21,6 +21,11 @@
       "body": "A saved selection stays on this device until you delete it or clear site data. Site analytics may use browser cookies. Blocking analytics does not affect editing or downloads."
     },
     {
+      "id": "session-replay",
+      "title": "Microsoft Clarity session replay",
+      "body": "Replay stays off until you allow it separately. Microsoft receives masked scrolls and clicks, as well as browser and connection information, only on our public image preparation guide. The editor, images, private links and results are excluded. Clarity does not request analytics or advertising cookies. Do Not Track and Global Privacy Control keep it off. Change your [replay preferences](/session-replay/) at any time."
+    },
+    {
       "id": "messages",
       "title": "Support requests",
       "body": "We use your email to reply and temporarily limit repeated requests to the contact form. To access, correct or delete a message, contact us using the same email address."
