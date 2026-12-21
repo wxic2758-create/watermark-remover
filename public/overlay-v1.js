@@ -106,12 +106,25 @@ function regions(heat, w, h, rgba) {
     // or seams just because they touch a predicted stroke.
     const light = (i) =>
       Math.min(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
-    let brightness = 0;
+    let brightness = 0,
+      anchors = 0,
+      chroma = 0;
     if (solid)
       for (let j = 0; j < n; j++)
-        if (heat[queue[j]] > 2.5) brightness += light(queue[j]);
+        if (heat[queue[j]] > 2.5) {
+          const k = queue[j] * 4;
+          anchors++;
+          brightness += light(queue[j]);
+          chroma +=
+            Math.max(rgba[k], rgba[k + 1], rgba[k + 2]) - light(queue[j]);
+        }
+    if (anchors) {
+      brightness /= anchors;
+      chroma /= anchors;
+    }
+
     const floor =
-      solid && brightness / strong > 105 ? (brightness / strong) * 0.67 : 0;
+      solid && brightness > 160 && chroma < 94 ? brightness * 0.67 : 0;
     if (floor) mask.fill(0);
     // Small halo covers antialiasing at the original photo scale.
     for (let j = 0; j < n; j++) {
