@@ -10,14 +10,14 @@ self.onmessage = async ({ data: { rgba, w, h } }) => {
     const ptr = model.infer(w, h);
     if (!ptr) throw Error();
     const heat = new Float32Array(model.memory.buffer, ptr, w * h);
-    self.postMessage(regions(heat, w, h));
+    self.postMessage(regions(heat, w, h, rgba));
   } catch {
     self.postMessage([]);
   }
 };
 // Join nearby strokes at preview scale. Sparse high scores on fur,
 // rocks and foliage are insufficient to propose a selection.
-function regions(heat, w, h) {
+function regions(heat, w, h, rgba) {
   const seen = new Uint8Array(w * h),
     queue = new Int32Array(w * h),
     out = [];
@@ -102,10 +102,22 @@ function regions(heat, w, h) {
         }
     }
     if (n > area * 1.8 || n > w * h * 0.06) continue;
+    // For a pale stamp, avoid extending the repair across dark outlines
+    // or seams just because they touch a predicted stroke.
+    const light = (i) =>
+      Math.min(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+    let brightness = 0;
+    if (solid)
+      for (let j = 0; j < n; j++)
+        if (heat[queue[j]] > 2.5) brightness += light(queue[j]);
+    const floor =
+      solid && brightness / strong > 105 ? (brightness / strong) * 0.67 : 0;
+    if (floor) mask.fill(0);
     // Small halo covers antialiasing at the original photo scale.
     for (let j = 0; j < n; j++) {
       const x = queue[j] % w,
         y = Math.floor(queue[j] / w);
+      if (floor && light(queue[j]) < floor && heat[queue[j]] < 1) continue;
       for (let v = Math.max(t, y - 1); v <= Math.min(b, y + 1); v++)
         for (let u = Math.max(l, x - 1); u <= Math.min(r, x + 1); u++)
           mask[(v - t) * width + u - l] = 1;
