@@ -54,7 +54,7 @@ function regions(heat, w, h) {
     const area = (r - l + 1) * (b - t + 1);
     if (
       core < 78 ||
-      strong < 65 ||
+      strong < 150 ||
       n < 125 ||
       n < area * 0.07 ||
       area > w * h * 0.18 ||
@@ -112,12 +112,23 @@ function regions(heat, w, h) {
     }
     out.push({ mask, width, height, left: l, top: t, score: strong });
   }
+  // Smaller emblems near a corner may coexist with a larger central mark.
+  function relativeFloor(o) {
+    const x = o.left + o.width / 2,
+      y = o.top + o.height / 2;
+    const corner =
+      Math.min(x, w - x) < w * 0.25 && Math.min(y, h - y) < h * 0.25;
+    return corner &&
+      Math.max(o.width, o.height) < Math.min(o.width, o.height) * 1.6
+      ? 0.16
+      : 0.48;
+  }
   out.sort((a, b) => b.score - a.score);
   return out
     .filter(
       (o, i) =>
         i === 0 ||
-        (o.score >= out[0].score * 0.48 &&
+        (o.score >= out[0].score * relativeFloor(o) &&
           !out
             .slice(0, i)
             .some(
