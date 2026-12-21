@@ -2,7 +2,7 @@
 // cannot nominate a project or create a financial/entitlement event.
 const project = 'prj_3f73311c-626';
 const origin = 'https://watermarkremovernow.com';
-const steps = new Set(['page_view','task_start','task_complete','task_error','export','share','download']);
+const steps = new Set(['file_selected','page_view','task_start','task_complete','task_error','export','share','download']);
 const blocked = r => r.headers.get('DNT') === '1' || r.headers.get('Sec-GPC') === '1';
 const probe = r => r.headers.get('x-shipsite-probe') === '1';
 const headers = { 'Cache-Control':'private, no-store' };
@@ -25,6 +25,9 @@ function projectProps(name, fields) {
   }
   if (['sample','file','play','local','batch','text','table','scan','clip','form','lookup','quiz','resize','export','share','invite','download'].includes(fields.mode)) props.mode=fields.mode;
   if (['csv','xlsx','pdf','png','jpg','json','tsv','mp3','wav','zip','midi','mp4','webm'].includes(fields.format)) props.format=fields.format;
+  for (const key of ['count','total']) {
+    if (Number.isInteger(fields[key]) && fields[key]>=1 && fields[key]<=12) props[key]=fields[key];
+  }
   return props;
 }
 export async function events(request,env) {

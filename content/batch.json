@@ -13,7 +13,7 @@
     {
       "id": "apply",
       "title": "Reuse your selection",
-      "body": "Select the first mark and choose Apply to batch. Enlarge a thumbnail to check its orange selection. Copy selection works well for identical marks in the same spot. Photos with different proportions start unchecked."
+      "body": "Select the first mark and choose Apply to batch. Enlarge a thumbnail to check its orange selection. Copy selection works well for identical marks in the same spot. Confirm the position on each different photo before including it. After a single repair, choose Review batch."
     },
     {
       "id": "different-dates",

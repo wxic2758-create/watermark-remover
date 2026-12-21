@@ -402,7 +402,8 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     open(null);
     const ctl = new AbortController();
     operating.current = true;
-    conversion('task_start', {mode:plan?'batch':'local'});
+    const mode = plan ? 'batch' : shot.sample ? 'sample' : 'local';
+    conversion('task_start', {mode, count:plan ? plan.filter(Boolean).length : 1});
     controller.current = ctl;
     const tasks = plan
       ? plan.flatMap((selection, index) => (selection ? [{ selection, index }] : []))
@@ -421,12 +422,12 @@ export default function Workbench({ photos, active, update, choose, busy, error,
       setView("after");
       adjusting(false);
       track(plan ? "batch_done" : "repair_done");
-      conversion('task_complete', {mode:plan?'batch':'local'});
+      conversion('task_complete', {mode, count:tasks.length});
     } catch (err) {
       if (ctl.signal.aborted) {
         track("repair_cancel");
         note("Cancelled. Your previous edits are safe.");
-      } else say(errorText(err));
+      } else { conversion("task_error", {mode}); say(errorText(err)); }
     } finally {
       operating.current = false;
       controller.current = null;
@@ -456,11 +457,11 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         active,
       );
       track(zip ? "zip_download" : "photo_download");
-      conversion('export', {mode:zip?'batch':'local'});
+      conversion('export', {mode:zip?'batch':shot.sample?'sample':'local',count:list.length,total:photos.length,format:zip?'zip':format});
       note(t.ready);
       open("saved");
     } catch {
-      if (!ctl.signal.aborted) say(t.exportError);
+      if (!ctl.signal.aborted) { conversion("task_error",{mode:"export"}); say(t.exportError); }
     } finally {
       operating.current = false;
       controller.current = null;
@@ -570,7 +571,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         </div>
         <div className="tools-panel">
           <div className="panel-name">
-            <h2>{done ? "Review your photo" : "Select the mark"}</h2>
+            <h2>{done ? "Review your photo" : shot.dateHint && !shot.edited ? (marks.length ? "Check the date selection" : "Mark the date manually") : "Select the mark"}</h2>
             {done && (
               <button
                 type="button"
@@ -755,7 +756,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
               {format === "jpeg" && <small>Transparency will be white.</small>}
             </div>
           )}
-          <div className="tool-actions">
+          <div className={"tool-actions"+(done && batch && ready.length < photos.length ? " partial-batch" : "")}>
             {job ? (
               <div className="processing" role="status">
                 <div>
@@ -786,7 +787,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                     onClick={() => save(false)}
                   >
                     <Download />
-                    {t.download}
+                    {batch ? "Save photo" : t.download}
                   </button>
                 ) : (
                   <button
@@ -803,17 +804,17 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                 {batch && marks.length > 0 && (!done || ready.length < photos.length) && (
                   <button type="button" className="button subtle" disabled={blocked} onClick={showBatch}>
                     <Layers3 />
-                    {t.applyAll}
+                    {done ? "Review batch" : t.applyAll}
                   </button>
                 )}
                 {batch && ready.length > 0 && (
                   <button type="button" className="button dark" disabled={blocked} onClick={() => save(true)}>
                     <FileArchive />
-                    {t.zip} ({ready.length})
+                    {t.zip} ({ready.length}{ready.length < photos.length ? "/"+photos.length : ""})
                   </button>
                 )}
                 {batch && ready.length > 0 && ready.length < photos.length && (
-                  <small>Only repaired photos go in the ZIP.</small>
+                  <small>Only repaired photos are included.</small>
                 )}
                 {batch && done && (
                   <button
