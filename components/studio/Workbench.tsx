@@ -52,6 +52,7 @@ import {
   refineSelection,
   suggestText,
   scanSelections,
+  detectOverlay,
   type Shot,
   type Stroke,
   type Tool,
@@ -263,6 +264,25 @@ export default function Workbench({ photos, active, update, choose, busy, error,
   const restore = () => {
     if (redo.length) change(redo[0], [marks, ...past], redo.slice(1));
   };
+  // Analysis runs off the main thread. Never mutate a selection while the
+  // user is painting, or start a repair based on an ambiguous prediction.
+  const overlay = useRef<Promise<Stroke[]> | null>(null);
+  const [suggested, setSuggested] = useState<number | null>(null);
+  const original = pixels?.original;
+  useEffect(() => {
+    if (!original || batch || !shot.detectOverlay || shot.edited || marks.length) return;
+    const ctl = new AbortController();
+    const pending = detectOverlay(original, ctl.signal);
+    overlay.current = pending;
+    pending.then(found => {
+      if (!ctl.signal.aborted) setSuggested(found.length ? shot.id : null);
+    });
+    return () => {
+      ctl.abort();
+      overlay.current = null;
+    };
+  }, [original, batch, shot.id, shot.detectOverlay, shot.edited, marks.length]);
+
   async function scan() {
     if (!pixels || blocked || marks.length) return;
     reset();
@@ -272,13 +292,19 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     operating.current = true;
     track("text_scan");
     try {
-      const candidates = await scanSelections(pixels.original, ctl.signal, progress =>
-        run({action:"scan", progress, index:0, total:1}));
+      const [lines, extra] = await Promise.all([
+        scanSelections(pixels.original, ctl.signal, progress =>
+          run({action:"scan", progress, index:0, total:1})),
+        overlay.current ?? detectOverlay(pixels.original, ctl.signal),
+      ]);
+      // Prefer full-resolution text contours over overlapping coarse masks.
+      const candidates = [...lines, ...extra.filter(({points:[a,b]}) =>
+        !lines.some(({points:[c,d]}) => a[0]<d[0] && a[1]<d[1] && b[0]>c[0] && b[1]>c[1]))];
       if (ctl.signal.aborted) return;
       if (candidates.length) {
         change(candidates);
         select("brush");
-        note("Check the orange areas. Erase any text you want to keep before removal.");
+        note("Check the orange areas. Erase any selection you want to keep before removal.");
         return;
       }
     } catch {
@@ -289,7 +315,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
       run(null);
     }
     select("rect");
-    note("No clear text found. Draw a box around the mark or use the brush.");
+    note("No clear watermark found. Draw a box around the mark or use the brush.");
   }
   function suggest() {
     if (!pixels || blocked || marks.length) return;
@@ -717,8 +743,8 @@ export default function Workbench({ photos, active, update, choose, busy, error,
               {!last && width >= 144 && height >= 96 && <div className="scan-links">
               {!batch && (
                 <button className="text-link trace-text" type="button" disabled={blocked || !pixels}
-                  onClick={scan} title="Look for horizontal, diagonal or repeated text across the photo">
-                  <Scan size={17} /> Find watermark
+                  onClick={scan} title="Look for faint text, repeated marks and logos">
+                  <Scan size={17} /> {suggested === shot.id && !shot.edited ? "Review marks" : "Find watermark"}
                 </button>
               )}
                 <button
@@ -816,7 +842,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
               <div className="processing" role="status">
                 <div>
                   <LoaderCircle className="spin" size={18} />
-                  {job.action === "scan" ? "Looking for text…" : job.action === "export"
+                  {job.action === "scan" ? "Finding watermarks…" : job.action === "export"
                     ? t.working
                     : job.action === "batch"
                       ? "Repairing " + (job.index + 1) + " / " + job.total

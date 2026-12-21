@@ -30,6 +30,7 @@ export type Shot = {
   edited?: boolean;
   dateHint?: boolean;
   automatic?: boolean;
+  detectOverlay?: boolean;
   lab?: Sample;
 };
 export const limit = 12;
@@ -241,6 +242,7 @@ export async function openFile(
       id: ++sequence,
       dateHint,
       automatic: auto,
+      detectOverlay: automatic && !dateHint && !marks.length,
       file,
       name,
       thumb: thumb.toDataURL("image/jpeg", 0.8),
@@ -533,4 +535,43 @@ export async function scanSelections(
       ]),
     ];
   });
+}
+
+// Use preview coordinates throughout. The editor scales trace runs to
+// original dimensions at repair time. Fail closed on older WebViews.
+export async function detectOverlay(source: HTMLCanvasElement, signal: AbortSignal): Promise<Stroke[]> {
+  const scale = Math.min(1, 640 / Math.max(source.width, source.height));
+  const w = 2 * Math.floor(source.width * scale / 2), h = 2 * Math.floor(source.height * scale / 2);
+  if (signal.aborted || Math.min(w,h)<96) return [];
+  const preview = canvas(w,h);
+  let worker: Worker | undefined;
+  try {
+    const g = preview.getContext("2d")!;
+    g.drawImage(source,0,0,w,h);
+    const rgba = g.getImageData(0,0,w,h).data;
+    worker = new Worker("/overlay-v1.js");
+    const job = worker;
+    return await new Promise<Stroke[]>((resolve) => {
+      const finish = (marks:Stroke[]) => {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", stop);
+        resolve(marks);
+      };
+      const stop = () => finish([]);
+      const timeout = setTimeout(stop, 6000);
+      signal.addEventListener("abort",stop,{once:true});
+      job.onerror = stop;
+      job.onmessage = ({data}:MessageEvent<{mask:Uint8Array,width:number,height:number,left:number,top:number}[]>) => {
+        finish(data.map(({mask,width,height,left,top}) => toTrace(mask,width,height,[
+          [left/w,top/h],[(left+width)/w,(top+height)/h],
+        ])));
+      };
+      job.postMessage({rgba,w,h},[rgba.buffer]);
+    });
+  } catch {
+    return [];
+  } finally {
+    worker?.terminate();
+    preview.width=preview.height=0;
+  }
 }
