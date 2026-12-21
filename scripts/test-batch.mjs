@@ -76,6 +76,21 @@ async function run(browser, engine) {
     return p;
   };
   try {
+    const automatic = await open("/");
+    await automatic.locator("#photo").setInputFiles(files[0]);
+    await button(automatic, "Undo auto removal").waitFor();
+    await button(automatic, "Compare").tap();
+    await button(automatic, "Undo auto removal").tap();
+    assert(await button(automatic, "Remove").isDisabled());
+    await button(automatic, "Redo").tap();
+    assert(await button(automatic, "Remove").isEnabled());
+    await automatic.close();
+    const price = await open("/");
+    await price.locator("#photo").setInputFiles(await testPhoto(800,600,"bottom-right","USD 49.99"));
+    await button(price, "Find watermark").waitFor();
+    assert(await button(price, "Remove").isDisabled());
+    assert.equal(await button(price, "Download").count(), 0);
+    await price.close();
     const date = await open("/remove-date-stamp/");
     await date.locator("#photo").setInputFiles([files[0], await testPhoto(800, 600, "top-left")]);
     await button(date, "Undo").tap();

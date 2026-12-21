@@ -2,13 +2,18 @@ import { decode, encode, repair, type Format } from "@/lib/repair";
 import { selectionKey, type Sample } from "./events";
 import { copy as t } from "@/lib/ui-strings";
 import { traceText } from "@/lib/repair/trace";
-import { findCornerText } from "@/lib/repair/detect";
+import { findCornerText, scanText } from "@/lib/repair/detect";
 import lab from "@/lib/repair-lab.json";
 
 export type Tool = "brush" | "erase" | "rect" | "move";
 export type Coords = [number, number];
 type Trace = { width: number; height: number; runs: number[] };
-export type Stroke = { kind: Exclude<Tool, "move"> | "trace"; size: number; points: Coords[]; trace?: Trace };
+export type Stroke = {
+  kind: Exclude<Tool, "move"> | "trace";
+  size: number;
+  points: Coords[];
+  trace?: Trace;
+};
 export type Shot = {
   id: number;
   name: string;
@@ -24,6 +29,7 @@ export type Shot = {
   sample?: Sample;
   edited?: boolean;
   dateHint?: boolean;
+  automatic?: boolean;
   lab?: Sample;
 };
 export const limit = 12;
@@ -119,8 +125,8 @@ export function refineSelection(src: HTMLCanvasElement, rectangle: Stroke) {
       ])
     : null;
 }
-export function suggestText(original: HTMLCanvasElement) {
-  const box = findCornerText(original);
+export function suggestText(original: HTMLCanvasElement, dateOnly = false) {
+  const box = findCornerText(original, dateOnly);
   if (!box) return null;
   const { x, y, width: w, height: h } = box;
   const { width, height } = original;
@@ -169,7 +175,19 @@ export async function openView(file: Blob) {
 export async function openFile(
   file: Blob,
   name: string,
-  { sample, stamp, keepView = false, dateHint = false }: { dateHint?: boolean; sample?: Sample; stamp?: "logo" | "date"; keepView?: boolean } = {},
+  {
+    sample,
+    stamp,
+    keepView = false,
+    dateHint = false,
+    automatic = false,
+  }: {
+    automatic?: boolean;
+    dateHint?: boolean;
+    sample?: Sample;
+    stamp?: "logo" | "date";
+    keepView?: boolean;
+  } = {},
 ): Promise<Shot> {
   const src = await decode(file);
   let retained = false;
@@ -201,17 +219,28 @@ export async function openFile(
         ],
       });
     }
-    if (dateHint && !marks.length && width >= 144 && height >= 96) {
+    let auto = false;
+    if ((automatic || dateHint) && !marks.length && width >= 144 && height >= 96) {
       try {
-        const hint = suggestText(src);
-        if (hint) marks.push(hint);
-      } catch { /* The manual selection tools remain available. */ }
+        const hint = automatic ? suggestText(src, true) : null;
+        if (hint) {
+          auto = true;
+          marks.push(hint);
+        } else if (dateHint) {
+          const candidate = suggestText(src);
+          if (candidate) marks.push(candidate);
+        }
+      } catch {
+        /* The manual selection tools remain available. */
+      }
     }
     const scale = Math.min(1, 448 / Math.max(width, height));
     const thumb = canvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     thumb.getContext("2d")!.drawImage(src, 0, 0, thumb.width, thumb.height);
     const shot: Shot = {
-      id: ++sequence, dateHint,
+      id: ++sequence,
+      dateHint,
+      automatic: auto,
       file,
       name,
       thumb: thumb.toDataURL("image/jpeg", 0.8),
@@ -245,12 +274,19 @@ export function labBox(): Stroke {
 export async function openLab(id: Sample) {
   const source = await fetch("/lab/" + id + "-before.webp");
   if (!source.ok) throw Error("offline");
-  const shot = await openFile(await source.blob(), id + "-lab.webp", { sample: id });
+  const shot = await openFile(await source.blob(), id + "-lab.webp", {
+    sample: id,
+  });
   if (shot.width !== lab.width || shot.height !== lab.height) throw Error("invalid");
   return { ...shot, lab: id, marks: [labBox()], past: [[]] };
 }
 
-export type SampleInput = { id: Sample; file: Blob; layer: Blob | null; date: boolean };
+export type SampleInput = {
+  id: Sample;
+  file: Blob;
+  layer: Blob | null;
+  date: boolean;
+};
 
 export async function openSample({ id, file, layer, date }: SampleInput, keepView = false) {
   if (layer) {
@@ -281,7 +317,11 @@ export async function openSample({ id, file, layer, date }: SampleInput, keepVie
       release(c);
     }
   }
-  return openFile(file, id + ".png", { sample: id, stamp: date ? "date" : "logo", keepView });
+  return openFile(file, id + ".png", {
+    sample: id,
+    stamp: date ? "date" : "logo",
+    keepView,
+  });
 }
 
 export function drawStroke(c: HTMLCanvasElement, m: Stroke) {
@@ -456,4 +496,41 @@ export function errorText(err: unknown) {
     default:
       return t.fail;
   }
+}
+
+// Return each traced line to its own source-space mask. The surrounding
+// rectangle, including the corners of a rotated region, stays untouched.
+export async function scanSelections(
+  source: HTMLCanvasElement,
+  signal: AbortSignal,
+  report: (progress: number) => void,
+) {
+  return (await scanText(source, signal, report)).flatMap(({ x, y, width, height, angle, mask }) => {
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    const dx = (Math.abs(c) * width + Math.abs(s) * height) / 2;
+    const dy = (Math.abs(s) * width + Math.abs(c) * height) / 2;
+    const left = Math.floor(x - dx),
+      top = Math.floor(y - dy);
+    const right = Math.ceil(x + dx),
+      bottom = Math.ceil(y + dy);
+    const w = right - left,
+      h = bottom - top;
+    if (w * h > 1500000) return [];
+    const raster = new Uint8Array(w * h);
+    for (let i = 0; i < h; i++)
+      for (let j = 0; j < w; j++) {
+        const a = left + j + 0.5 - x,
+          b = top + i + 0.5 - y;
+        const u = Math.floor(c * a - s * b + width / 2),
+          v = Math.floor(s * a + c * b + height / 2);
+        if (u >= 0 && v >= 0 && u < width && v < height) raster[i * w + j] = mask[v * width + u];
+      }
+    return [
+      toTrace(raster, w, h, [
+        [left / source.width, top / source.height],
+        [right / source.width, bottom / source.height],
+      ]),
+    ];
+  });
 }

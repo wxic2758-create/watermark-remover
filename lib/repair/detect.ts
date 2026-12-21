@@ -2,11 +2,11 @@ import { traceText } from "./trace";
 
 type Box = { x: number; y: number; width: number; height: number };
 type Glyph = Box & { density: number };
-type Proposal = Box & { score: number; ink: number };
+type Proposal = Box & { score: number; ink: number; date: boolean };
 
 // A small integral image keeps the local contrast estimate independent of
 // the original photo resolution. Each bit is one possible ink appearance.
-function classify(pixels: Uint8ClampedArray, w: number, h: number) {
+function classify(pixels: Uint8ClampedArray, w: number, h: number, faint = false) {
   const stride = w + 1;
   const lum = new Uint8Array(w * h);
   const sum = new Uint32Array(stride * (h + 1));
@@ -26,7 +26,7 @@ function classify(pixels: Uint8ClampedArray, w: number, h: number) {
   }
   if (opaque < w * h * 0.85) return null;
   const radius = Math.max(4, Math.round(w * 0.022));
-  const counts = new Uint32Array(12);
+  const counts = new Uint32Array(faint ? 14 : 12);
   for (let y = 0; y < h; y++) {
     const a = Math.max(0, y - radius),
       b = Math.min(h, y + radius + 1);
@@ -58,6 +58,8 @@ function classify(pixels: Uint8ClampedArray, w: number, h: number) {
       if (r >= 235 && g >= 219 && blue <= 169 && r >= g - 9) value |= 512;
       if (r >= 205 && g >= 116 && r >= g + 28 && g - blue > 60) value |= 1024;
       if (r >= 235 && g >= 140 && r >= g + 38 && g - blue >= 80) value |= 2048;
+      if (faint && delta > 22 && lo > 85) value |= 4096;
+      if (faint && delta < -22 && hi < 170) value |= 8192;
       // Count only set bits so dense layers can be skipped before flood fill.
       for (let bits = value; bits; bits &= bits - 1) counts[31 - Math.clz32(bits & -bits)]++;
       ink[i] = value;
@@ -114,6 +116,7 @@ function findLines(
   fullH: number,
   proposals: Proposal[],
   ink: number,
+  cornersOnly = true,
 ) {
   const n = glyphs.length;
   if (n < 4) return;
@@ -152,7 +155,10 @@ function findLines(
     )
       continue;
     if (shaped < Math.ceil(count * 0.65) || (count === 4 && fit > 0.055)) continue;
-    if (Math.min(x, fullW - x - width) > fullW * 0.17 || Math.min(y, fullH - y - cap) > fullH * 0.19)
+    if (
+      cornersOnly &&
+      (Math.min(x, fullW - x - width) > fullW * 0.17 || Math.min(y, fullH - y - cap) > fullH * 0.19)
+    )
       continue;
     const score = count * (1 - fit * 3) * Math.sqrt(occupied / width);
     // Long lines need more evidence to avoid suggesting half a date.
@@ -168,7 +174,22 @@ function findLines(
         .every((p) => Math.abs(p.width - initial.width) <= 1 && Math.abs(p.density - initial.density) < 0.06)
     )
       continue;
-    proposals.push({ x, y, width, height: cap, score, ink });
+    // Require two separator gaps and eight regularly spaced bodies.
+    // A price, a plain number or a short word must not trigger automatic editing.
+    const centers = line.slice(first, last + 1).map((g) => g.x + g.width / 2);
+    const gaps = centers.slice(1).map((v, i) => v - centers[i]);
+    const pitch = [...gaps].sort((a, b) => a - b)[3];
+    const date =
+      count === 8 &&
+      fit < 0.09 &&
+      [1, 3].some((start) =>
+        gaps.every((gap, i) =>
+          i === start || i === start + 2
+            ? gap > pitch * 1.26 && gap < pitch * 2.55
+            : gap > pitch * 0.68 && gap < pitch * 1.3,
+        ),
+      );
+    proposals.push({ x, y, width, height: cap, score, ink, date });
   }
 }
 
@@ -178,7 +199,7 @@ function findLines(
  * clipped, central or joined lettering can be missed. Review before applying.
  * Returns integer bounds in the original canvas coordinates, or null.
  */
-export function findCornerText(source: HTMLCanvasElement): Box | null {
+export function findCornerText(source: HTMLCanvasElement, dateOnly = false): Box | null {
   const { width, height } = source;
   if (width < 144 || height < 96) return null;
   // Reuse a single small canvas for all four corners. Keeping the same
@@ -222,6 +243,7 @@ export function findCornerText(source: HTMLCanvasElement): Box | null {
         Math.abs(p.x - candidate.x) < p.height * 0.45 &&
         Math.abs(p.y - candidate.y) < p.height * 0.3 &&
         Math.abs(p.width - candidate.width) < p.height * 0.6;
+      if (dateOnly && !proposals.some((p) => p.date && matches(p))) continue;
       if (tried.some(matches)) continue;
       if (candidate.score < 4 && new Set(proposals.filter(matches).map((p) => p.ink)).size < 3) continue;
       if (tried.length === 3) break;
@@ -248,4 +270,91 @@ export function findCornerText(source: HTMLCanvasElement): Box | null {
     scratch.width = scratch.height = 0;
   }
   return null;
+}
+
+// Optional wider scan. Deskew at common stamp angles, then validate each
+// line against source pixels. Never erase these candidates without review.
+export async function scanText(
+  source: HTMLCanvasElement,
+  signal: AbortSignal,
+  report: (value: number) => void,
+) {
+  const { width, height } = source;
+  const side = Math.ceil(Math.hypot(width, height));
+  const n = Math.min(side, 1190);
+  const ratio = n / side;
+  const work = document.createElement("canvas");
+  work.width = work.height = n;
+  const ctx = work.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return [];
+  const queue = new Int32Array(n * n);
+  const results: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    angle: number;
+    mask: Uint8Array;
+  }[] = [];
+  let budget = 2000000;
+  try {
+    const angles = [0, 28, -28, 45, -45];
+    for (const [index, degrees] of angles.entries()) {
+      report(index / angles.length);
+      await new Promise((resolve) => setTimeout(resolve, 16));
+      signal.throwIfAborted();
+      const angle = (degrees * Math.PI) / 180,
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#808080";
+      ctx.fillRect(0, 0, n, n);
+      ctx.translate(n / 2, n / 2);
+      ctx.rotate(angle);
+      ctx.scale(ratio, ratio);
+      ctx.drawImage(source, -width / 2, -height / 2);
+      const maps = classify(ctx.getImageData(0, 0, n, n).data, n, n, true);
+      if (!maps) continue;
+      const lines: Proposal[] = [];
+      for (const i of [2, 1, 0, 5, 4, 3, 6, 7, 12, 13]) {
+        if (maps.counts[i] < 60 || maps.counts[i] > 0.18 * n * n) continue;
+        const parts = components(maps.ink, n, n, 1 << i, queue);
+        findLines(parts, { x: 0, y: 0, width: n, height: n }, n, n, lines, i, false);
+      }
+      const seen: Proposal[] = [];
+      for (const p of lines.sort((a, b) => b.score - a.score)) {
+        if (p.score < 4.1 || p.width > n * 0.51 || p.height < 9 || p.height > n * 0.1) continue;
+        if (seen.some((q) => Math.abs(q.x - p.x) < p.height && Math.abs(q.y - p.y) < p.height)) continue;
+        if (seen.length >= 25) break;
+        seen.push(p);
+        const u = (p.x + p.width / 2 - n / 2) / ratio,
+          v = (p.y + p.height / 2 - n / 2) / ratio;
+        const x = width / 2 + c * u + s * v,
+          y = height / 2 - s * u + c * v;
+        const w = Math.ceil((p.width + p.height * 0.62) / ratio),
+          h = Math.ceil((p.height * 1.52) / ratio);
+        const dx = (w * Math.abs(c) + h * Math.abs(s)) / 2,
+          dy = (w * Math.abs(s) + h * Math.abs(c)) / 2;
+        if (x < dx || y < dy || x + dx > width || y + dy > height || 4 * dx * dy > Math.min(budget, 1500000))
+          continue;
+        if (results.some((q) => Math.hypot(q.x - x, q.y - y) < Math.max(w, q.width) * 0.45)) continue;
+        const detail = document.createElement("canvas");
+        detail.width = w;
+        detail.height = h;
+        const g = detail.getContext("2d")!;
+        g.translate(w / 2, h / 2);
+        g.rotate(angle);
+        g.drawImage(source, -x, -y);
+        const mask = traceText(g.getImageData(0, 0, w, h).data, w, h);
+        detail.width = detail.height = 0;
+        if (!mask) continue;
+        results.push({ x, y, width: w, height: h, angle, mask });
+        budget -= 4 * dx * dy;
+        if (results.length === 24) return results;
+      }
+    }
+    return results;
+  } finally {
+    work.width = work.height = 0;
+  }
 }

@@ -94,7 +94,7 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
         } else {
           for (const file of files) {
             try {
-              next.push(await openFile(file, file.name || "pasted.png", { keepView: !count && amount === 1, dateHint: !withSaved && !next.length && /^\/remove-date-stamp\/?$/.test(location.pathname) }));
+              next.push(await openFile(file, file.name || "pasted.png", { keepView: !count && amount === 1, automatic: !withSaved && !count && amount === 1 && ["/", "/remove-date-stamp/"].includes(location.pathname), dateHint: !withSaved && !next.length && /^\/remove-date-stamp\/?$/.test(location.pathname) }));
             } catch (err) {
               errors.add(errorText(err));
             }

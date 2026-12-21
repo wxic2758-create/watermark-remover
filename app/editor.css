@@ -1056,3 +1056,20 @@ body:has(.workspace) .header-inner {
   .partial-batch small { text-align: center; }
   .batch-item label { min-height: 44px; }
 }
+
+.scan-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: center;
+  margin-top: 6px;
+}
+.scan-links button.trace-text {
+  min-height: 42px;
+  margin: 0;
+  font-size: 13px;
+}
+@media (max-width: 740px) {
+  .scan-links { justify-content: space-around; }
+  .scan-links button.trace-text { min-height: 44px; }
+}

@@ -51,6 +51,7 @@ import {
   limit,
   refineSelection,
   suggestText,
+  scanSelections,
   type Shot,
   type Stroke,
   type Tool,
@@ -70,7 +71,7 @@ type Props = {
 type Popup = "share" | "discard" | "all" | "delete" | "save" | "load" | "saved" | null;
 type Pixels = { original: HTMLCanvasElement; result?: HTMLCanvasElement };
 interface Job {
-  action: "batch" | "single" | "export";
+  action: "batch" | "single" | "export" | "scan";
   progress: number;
   index: number;
   total: number;
@@ -254,7 +255,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     reset();
     setView("paint");
     adjusting(false);
-    patch({ marks: next, past: previous, redo: future, out: undefined, downloaded: false, edited: true });
+    patch({ automatic: false, marks: next, past: previous, redo: future, out: undefined, downloaded: false, edited: true });
   };
   const undo = () => {
     if (past.length) change(past[0], past.slice(1), [marks, ...redo]);
@@ -262,6 +263,34 @@ export default function Workbench({ photos, active, update, choose, busy, error,
   const restore = () => {
     if (redo.length) change(redo[0], [marks, ...past], redo.slice(1));
   };
+  async function scan() {
+    if (!pixels || blocked || marks.length) return;
+    reset();
+    if (operating.current) return;
+    const ctl = new AbortController();
+    controller.current = ctl;
+    operating.current = true;
+    track("text_scan");
+    try {
+      const candidates = await scanSelections(pixels.original, ctl.signal, progress =>
+        run({action:"scan", progress, index:0, total:1}));
+      if (ctl.signal.aborted) return;
+      if (candidates.length) {
+        change(candidates);
+        select("brush");
+        note("Check the orange areas. Erase any text you want to keep before removal.");
+        return;
+      }
+    } catch {
+      if (ctl.signal.aborted) return;
+    } finally {
+      operating.current = false;
+      controller.current = null;
+      run(null);
+    }
+    select("rect");
+    note("No clear text found. Draw a box around the mark or use the brush.");
+  }
   function suggest() {
     if (!pixels || blocked || marks.length) return;
     reset();
@@ -394,6 +423,17 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
+  });
+
+  // Run once, after the first decoded frame. Cancel, undo and manual edits
+  // must never trigger a second automatic repair.
+  const attempted = useRef<number | null>(null);
+  useEffect(() => {
+    if (!shot.automatic || blocked || batch || !pixels || !marks.length || shot.out ||
+        attempted.current === shot.id || operating.current) return;
+    attempted.current = shot.id;
+    track("auto_preview");
+    void apply();
   });
 
   async function apply(plan?: BatchPlan) {
@@ -571,7 +611,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         </div>
         <div className="tools-panel">
           <div className="panel-name">
-            <h2>{done ? "Review your photo" : shot.dateHint && !shot.edited ? (marks.length ? "Check the date selection" : "Mark the date manually") : "Select the mark"}</h2>
+            <h2>{done ? (shot.automatic ? "Auto preview" : "Review your photo") : shot.dateHint && !shot.edited ? (marks.length ? "Check the date selection" : "Mark the date manually") : "Select the mark"}</h2>
             {done && (
               <button
                 type="button"
@@ -674,7 +714,13 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                   Trace text in box
                 </button>
               )}
-              {!last && width >= 144 && height >= 96 && (
+              {!last && width >= 144 && height >= 96 && <div className="scan-links">
+              {!batch && (
+                <button className="text-link trace-text" type="button" disabled={blocked || !pixels}
+                  onClick={scan} title="Look for horizontal, diagonal or repeated text across the photo">
+                  <Scan size={17} /> Find watermark
+                </button>
+              )}
                 <button
                   className="text-link trace-text"
                   type="button"
@@ -685,7 +731,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                   <ScanText size={17} />
                   Find corner text
                 </button>
-              )}
+              </div>}
               {tool === "rect" && !last && !notice && (
                 <p className="help-tip">
                   <Info size={16} />
@@ -724,11 +770,20 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                   </button>
                 ))}
               </div>
+              {shot.automatic && (
+                <button className="text-link" disabled={blocked} onClick={() => {
+                  track("auto_undo");
+                  change([], [], [marks]);
+                }}>
+                  <Undo2 size={17} /> Undo auto removal
+                </button>
+              )}
               {shot.lab && pair && <LabScore sample={shot.lab} pair={pair} />}
               <button
                 className="text-link"
                 onClick={() => {
                   reset();
+                  if (shot.automatic) patch({ automatic: false });
                   adjusting(true);
                   setView("paint");
                 }}
@@ -761,7 +816,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
               <div className="processing" role="status">
                 <div>
                   <LoaderCircle className="spin" size={18} />
-                  {job.action === "export"
+                  {job.action === "scan" ? "Looking for text…" : job.action === "export"
                     ? t.working
                     : job.action === "batch"
                       ? "Repairing " + (job.index + 1) + " / " + job.total
