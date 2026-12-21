@@ -191,26 +191,26 @@ function repeated(data, W, H, boxes, w, h) {
             yy = p.y + y,
             k = yy * W + xx;
           let bg = 0;
-          for (let j = -6; j <= 6; j += 3)
-            for (let u = -6; u <= 6; u += 3)
+          for (let j = -9; j <= 9; j += 6)
+            for (let u = -9; u <= 9; u += 6)
               if (xx + u >= 0 && xx + u < W && yy + j >= 0 && yy + j < H)
                 bg = Math.max(bg, dark[k + j * W + u]);
           d.push((bg - dark[k]) / Math.max(32, bg));
         }
         d.sort((a, b) => a - b);
-        prob[y * a + x] = d[Math.floor(d.length * 0.31)];
+        prob[y * a + x] = d[Math.floor(d.length * 0.23)];
       }
     for (let i = 0; i < mask.length; i++) {
-      if (prob[i] < 0.27) continue;
+      if (prob[i] < 0.34) continue;
       let near = 0;
       for (let j = -1; j <= 1; j++)
-        for (let k = -1; k <= 1; k++) if (prob[i + j * a + k] > 0.29) near++;
+        for (let k = -1; k <= 1; k++) if (prob[i + j * a + k] > 0.34) near++;
       if (near < 3) continue;
       mask[i] = 1;
       for (let j = -1; j <= 1; j++)
         for (let k = -1; k <= 1; k++) {
           const m = i + j * a + k;
-          if (prob[m] > 0.035) mask[m] = 1;
+          if (prob[m] > 0.045) mask[m] = 1;
         }
     }
     const ink = mask.reduce((sum, v) => sum + v, 0);
