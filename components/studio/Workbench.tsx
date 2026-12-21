@@ -53,6 +53,7 @@ import {
   suggestText,
   scanSelections,
   detectOverlay,
+  matchRepeats,
   type Shot,
   type Stroke,
   type Tool,
@@ -294,11 +295,15 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     try {
       const [lines, extra] = await Promise.all([
         scanSelections(pixels.original, ctl.signal, progress =>
-          run({action:"scan", progress, index:0, total:1})),
+          run({action:"scan", progress: progress*.75, index:0, total:1})),
         overlay.current ?? detectOverlay(pixels.original, ctl.signal),
       ]);
+      if (ctl.signal.aborted) return;
+      run({action:"scan", progress:.8, index:0, total:1});
+      const repeated = await matchRepeats(pixels.original, extra, ctl.signal);
+      // A verified repeating pattern replaces noisy single-instance proposals.
       // Prefer full-resolution text contours over overlapping coarse masks.
-      const candidates = [...lines, ...extra.filter(({points:[a,b]}) =>
+      const candidates = repeated.length ? repeated : [...lines, ...extra.filter(({points:[a,b]}) =>
         !lines.some(({points:[c,d]}) => a[0]<d[0] && a[1]<d[1] && b[0]>c[0] && b[1]>c[1]))];
       if (ctl.signal.aborted) return;
       if (candidates.length) {

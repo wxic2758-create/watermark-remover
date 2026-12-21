@@ -575,3 +575,70 @@ export async function detectOverlay(source: HTMLCanvasElement, signal: AbortSign
     preview.width=preview.height=0;
   }
 }
+
+// A second pass runs on explicit review only, using bounded image data.
+// Keep the ordinary candidates if the worker is unavailable or times out.
+export async function matchRepeats(
+  source: HTMLCanvasElement,
+  candidates: Stroke[],
+  signal: AbortSignal,
+): Promise<Stroke[]> {
+  if (candidates.length < 3 || signal.aborted) return [];
+  const scale = Math.min(1, 640 / Math.max(source.width, source.height));
+  const w = 2 * Math.floor((source.width * scale) / 2),
+    h = 2 * Math.floor((source.height * scale) / 2);
+  const factor = Math.min(1, 1600 / Math.max(source.width, source.height));
+  const W = Math.round(source.width * factor),
+    H = Math.round(source.height * factor);
+  const preview = canvas(W, H);
+  let worker: Worker | undefined;
+  try {
+    const boxes = candidates.flatMap(({ points, trace }) => {
+      if (!trace) return [];
+      const { width, height, runs } = trace,
+        mask = new Uint8Array(width * height);
+      for (let i = 0; i < runs.length; i += 2)
+        mask.fill(1, runs[i], runs[i] + runs[i + 1]);
+      return [
+        {
+          left: Math.round(points[0][0] * w),
+          top: Math.round(points[0][1] * h),
+          width,
+          height,
+          mask,
+        },
+      ];
+    });
+    const ctx = preview.getContext("2d")!;
+    ctx.drawImage(source, 0, 0, W, H);
+    const rgba = ctx.getImageData(0, 0, W, H).data;
+    worker = new Worker("/repeat-v1.js");
+    const job = worker;
+    return await new Promise<Stroke[]>((resolve) => {
+      const finish = (marks: Stroke[]) => {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", stop);
+        resolve(marks);
+      };
+      const stop = () => finish([]);
+      const timeout = setTimeout(stop, 7000);
+      signal.addEventListener("abort", stop, { once: true });
+      job.onerror = stop;
+      job.onmessage = ({ data }: MessageEvent<typeof boxes>) =>
+        finish(
+          data.map(({ mask, width, height, left, top }) =>
+            toTrace(mask, width, height, [
+              [left / W, top / H],
+              [(left + width) / W, (top + height) / H],
+            ]),
+          ),
+        );
+      job.postMessage({ rgba, W, H, boxes, w, h }, [rgba.buffer]);
+    });
+  } catch {
+    return [];
+  } finally {
+    worker?.terminate();
+    preview.width = preview.height = 0;
+  }
+}

@@ -184,6 +184,26 @@ async function suite(browser, engine) {
       assert(actual.equals(expected), "The editor must preserve every pixel of " + source);
     }
     assert(!downloads.includes("/demo/input.webp"), "Full-size lossless demo downloaded");
+    // Discard the supplied mask. Exercise the same detector used for uploads.
+    await btn(camper, "Clear selection").click();
+    await btn(camper, "Find watermark").click();
+    await camper.waitForSelector('button:enabled:text-is("Remove")');
+    const truth = await sharp("public/demo/selection.png").extractChannel(3).raw().toBuffer();
+    const scan = await camper.locator("canvas[data-paint]").evaluate(c=>c.toDataURL().split(",")[1]);
+    const actual = await sharp(Buffer.from(scan,"base64")).extractChannel(3).raw().toBuffer();
+    let covered=0,extra=0,ink=0,fin=0;
+    for(let i=0;i<truth.length;i++){
+      if(truth[i]) { ink++; if(actual[i])covered++; }
+      else if(actual[i]){
+        extra++;
+        const x=i%1280,y=Math.floor(i/1280);
+        if(x>300 && x<375 && y>325 && y<375)fin++;
+      }
+    }
+    console.log(engine,"repeat review", {covered,ink,extra,fin});
+    assert(covered/ink>.95 && extra<ink*.05 && fin<15);
+    await btn(camper,"Undo").click();
+    assert(await btn(camper,"Remove").isDisabled());
     await camper.close();
     await sampleContracts(fresh);
     console.log(engine, "single and batch acceptance fixtures passed");
