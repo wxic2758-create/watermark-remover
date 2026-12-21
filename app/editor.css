@@ -1046,8 +1046,8 @@ body:has(.workspace) .header-inner {
 
 /* Leave room for both download choices on short mobile viewports. */
 @media (max-width: 760px) {
-  .workspace:has(.partial-batch) .stage {
-    height: clamp(178px, calc(100svh - 575px), 35svh);
+  .workspace:has(.tray) :is(.stage, .loading-room) {
+    height: clamp(200px, calc(100svh - 546px), min(35svh, 410px));
   }
   .partial-batch .button:nth-of-type(3) {
     min-height: 44px;

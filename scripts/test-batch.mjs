@@ -115,9 +115,9 @@ async function run(browser, engine) {
     await button(review, "Shrink photo 3").tap();
     assert.equal(await review.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
     await button(review, "Repair 3 photos").tap();
-    await button(p, "Download ZIP (3)").waitFor();
+    await button(p, "Download ZIP (3/4)").waitFor();
     await p.waitForFunction(() => document.querySelector(".stage")?.getBoundingClientRect().bottom > 0);
-    const [zip] = await Promise.all([p.waitForEvent("download"), button(p, "Download ZIP (3)").tap()]);
+    const [zip] = await Promise.all([p.waitForEvent("download"), button(p, "Download ZIP (3/4)").tap()]);
     const entries = unzipSync(await readFile(await zip.path()));
     assert.equal(Object.keys(entries).length, 3);
     for (const [i, file] of files.slice(0, 3).entries()) {
