@@ -50,7 +50,8 @@ export function BatchReview({
   const [enlarged, zoom] = useState<number | null>(null);
   const scanning = auto && !found;
   const suggested = photos.map((_, i) => (i === active || !auto ? reference.marks : (found?.[i] ?? null)));
-  const initial = photos.map((p) => sameFrame(reference, p));
+  // Equal proportions alone say nothing about where a mark is.
+  const initial = photos.map((p) => p === reference || (sameFrame(reference, p) && p.thumb === reference.thumb && !p.out));
   const [shared, choose] = useState(initial);
   const selected = suggested.map((m, i) => (m && (auto ? !excluded.includes(i) : shared[i]) ? m : null));
   const total = selected.filter(Boolean).length;
@@ -114,8 +115,8 @@ export function BatchReview({
         {auto
           ? "Keep your selection on the current photo. Look for one line of corner text on each other photo. Check every orange area."
           : mixed
-            ? "Different proportions can move a mark. Those photos start unchecked. Find per photo can locate dates in different corners."
-            : "Check the orange areas. If the dates or positions vary, try Find per photo."}
+            ? "Check each orange area before selecting a photo. Different shapes can shift the mark. Use Find per photo for dates."
+            : "Select photos only if the orange area covers the mark. If it moved, try Find per photo."}
       </p>
       {scanning ? (
         <p className="batch-scanning" role="status">
@@ -153,11 +154,11 @@ export function BatchReview({
                     ? "Current"
                     : !suggested[i]
                       ? "No match"
-                      : !auto && !sameFrame(shot, reference)
+                      : !auto && !selected[i] && !sameFrame(shot, reference)
                         ? "Check fit"
                         : selected[i]
                           ? "Include"
-                          : "Skip"}
+                          : !auto ? "Check position" : "Skip"}
                 </span>
               </label>
             </div>
@@ -165,14 +166,13 @@ export function BatchReview({
         </div>
       )}
       <p className="batch-disclaimer">
-        Checked photos will be repaired from their originals, replacing existing edits. Skipped photos stay as
-        they are.
+        Only checked photos will be repaired again from the originals. Other edits stay unchanged.
       </p>
       <div className="dialog-actions">
         <button type="button" className="button subtle" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="button dark" disabled={scanning} onClick={() => apply(selected)}>
+        <button type="button" className="button dark" disabled={scanning || (total === 1 && !!reference.out)} onClick={() => apply(selected)}>
           Repair {total} {total === 1 ? "photo" : "photos"}
         </button>
       </div>

@@ -436,7 +436,7 @@ export function CanvasStage({
                       ? "Brush to unmark"
                       : tool === "rect"
                         ? "Drag to select"
-                        : "Brush over the watermark"}
+                        : shot.dateHint && !shot.edited ? (marks.length ? "Check orange area" : "Brush over the date") : "Brush over the watermark"}
           </span>
         )}
         <div className="zoom-actions">

@@ -82,16 +82,24 @@
     } catch {}
   });
   showChoice();
-  if (!privacySignal()) {
-    void fetch('/api/clarity-permission', { method:'HEAD', cache:'no-store', referrerPolicy:'no-referrer', redirect:'error' })
-      .then(response => {
-        const status = response.headers.get('X-Clarity-Region');
-        if (response.status === 204 && ['default','consent'].includes(status)) {
-          availability = status;
-          document.documentElement.dataset.siteReplayRegion = availability;
-          window.dispatchEvent(new Event('tunebpmkey-replay-ready'));
-        }
+  // Retry a transient connection failure once. Never infer a region on failure.
+  async function checkRegion(retry = true) {
+    if (privacySignal() || availability) return;
+    try {
+      const response = await fetch('/api/clarity-permission', {
+        method:'HEAD', cache:'no-store', referrerPolicy:'no-referrer', redirect:'error'
+      });
+      const status = response.headers.get('X-Clarity-Region');
+      if (response.status === 204 && ['default','consent'].includes(status)) {
+        availability = status;
+        document.documentElement.dataset.siteReplayRegion = availability;
+        window.dispatchEvent(new Event('tunebpmkey-replay-ready'));
         sync();
-      }).catch(() => {});
+        return;
+      }
+      if (response.status < 500) return;
+    } catch { /* Stay off until the region is known. */ }
+    if (retry) window.setTimeout(() => void checkRegion(false), 1800);
   }
+  void checkRegion();
 })();

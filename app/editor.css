@@ -1043,3 +1043,16 @@ body:has(.workspace) .header-inner {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Leave room for both download choices on short mobile viewports. */
+@media (max-width: 760px) {
+  .workspace:has(.partial-batch) .stage {
+    height: clamp(178px, calc(100svh - 575px), 35svh);
+  }
+  .partial-batch .button:nth-of-type(3) {
+    min-height: 44px;
+    padding-block: 7px;
+  }
+  .partial-batch small { text-align: center; }
+  .batch-item label { min-height: 44px; }
+}

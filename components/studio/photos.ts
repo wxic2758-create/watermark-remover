@@ -23,6 +23,7 @@ export type Shot = {
   downloaded?: boolean;
   sample?: Sample;
   edited?: boolean;
+  dateHint?: boolean;
   lab?: Sample;
 };
 export const limit = 12;
@@ -168,7 +169,7 @@ export async function openView(file: Blob) {
 export async function openFile(
   file: Blob,
   name: string,
-  { sample, stamp, keepView = false }: { sample?: Sample; stamp?: "logo" | "date"; keepView?: boolean } = {},
+  { sample, stamp, keepView = false, dateHint = false }: { dateHint?: boolean; sample?: Sample; stamp?: "logo" | "date"; keepView?: boolean } = {},
 ): Promise<Shot> {
   const src = await decode(file);
   let retained = false;
@@ -200,11 +201,17 @@ export async function openFile(
         ],
       });
     }
+    if (dateHint && !marks.length && width >= 144 && height >= 96) {
+      try {
+        const hint = suggestText(src);
+        if (hint) marks.push(hint);
+      } catch { /* The manual selection tools remain available. */ }
+    }
     const scale = Math.min(1, 448 / Math.max(width, height));
     const thumb = canvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     thumb.getContext("2d")!.drawImage(src, 0, 0, thumb.width, thumb.height);
     const shot: Shot = {
-      id: ++sequence,
+      id: ++sequence, dateHint,
       file,
       name,
       thumb: thumb.toDataURL("image/jpeg", 0.8),

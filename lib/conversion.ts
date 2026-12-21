@@ -1,12 +1,12 @@
 let viewed = false;
-type Step = 'page_view'|'task_start'|'task_complete'|'task_error'|'share'|'download'|'export';
+type Step = 'file_selected'|'page_view'|'task_start'|'task_complete'|'task_error'|'share'|'download'|'export';
 type Props = Record<string,string | boolean | number>;
 export function conversion(name:Step, fields:Props = {}) {
   if (typeof window === 'undefined' || location.origin !== 'https://watermarkremovernow.com' ||
       ['yes','1'].includes(navigator.doNotTrack || '') || (navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl) return;
   try {
     const props:Props={...fields};
-    if (navigator.webdriver) props.probe=1;
+    if (navigator.webdriver || new URLSearchParams(location.search).get('qa_probe') === '1') props.probe=1;
     const path = location.pathname.replace(/\/?$/, '/');
     if (name === 'page_view') {
       const first = !viewed; viewed = true;

@@ -249,8 +249,8 @@ async function suite(browser, engine) {
     ]);
     for (const bytes of Object.values(entries)) await exportCheck(bytes);
     await btn(page, "Dismiss").click();
-    await btn(page, "Download").waitFor();
-    const photo = await getDownload(page, btn(page, "Download"));
+    await btn(page, "Save photo").waitFor();
+    const photo = await getDownload(page, btn(page, "Save photo"));
     await exportCheck(photo.bytes);
     await page.locator(".save-note .button").click();
     await btn(page, "Copy link").click();
@@ -271,7 +271,7 @@ async function suite(browser, engine) {
     assert.equal(await page.evaluate(() => window.fileSize), card.bytes.length);
     await page.keyboard.press("Escape");
     await page.locator(".format select").selectOption("jpeg");
-    const jpeg = await getDownload(page, btn(page, "Download"));
+    const jpeg = await getDownload(page, btn(page, "Save photo"));
     assert.equal((await sharp(jpeg.bytes).metadata()).format, "jpeg");
     const actions = await page.evaluate(() => window.actions);
     assert(actions.every((a) => a.length === 2 && a[0] === "event" && /^[a-z_]+$/.test(a[1])));

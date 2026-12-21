@@ -1,5 +1,6 @@
 "use client";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { conversion } from "@/lib/conversion";
 import { Images } from "lucide-react";
 import { Hero, GuideHero, watchSectionPhotos, type GuideIntro } from "../studio/Hero";
 import { copy as t } from "@/lib/ui-strings";
@@ -93,7 +94,7 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
         } else {
           for (const file of files) {
             try {
-              next.push(await openFile(file, file.name || "pasted.png", { keepView: !count && amount === 1 }));
+              next.push(await openFile(file, file.name || "pasted.png", { keepView: !count && amount === 1, dateHint: !withSaved && !next.length && /^\/remove-date-stamp\/?$/.test(location.pathname) }));
             } catch (err) {
               errors.add(errorText(err));
             }
@@ -118,6 +119,7 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
           if (loaded) setWorkbench(() => loaded);
           setSession((prev) => ({ photos: [...prev.photos, ...next], active: prev.photos.length }));
           track(method);
+          conversion("file_selected", {mode:typeof files === "string" ? "sample" : "file",count:next.length});
           window.scrollTo({ top: 0, behavior: "instant" });
         }
       } catch {

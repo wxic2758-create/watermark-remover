@@ -52,7 +52,7 @@ async function white(data) {
 }
 async function run(browser, engine) {
   const ctx = await browser.newContext({
-    viewport: { width: 320, height: 540 },
+    viewport: { width: 402, height: 754 },
     hasTouch: true,
     acceptDownloads: true,
     reducedMotion: "reduce",
@@ -76,6 +76,25 @@ async function run(browser, engine) {
     return p;
   };
   try {
+    const date = await open("/remove-date-stamp/");
+    await date.locator("#photo").setInputFiles([files[0], await testPhoto(800, 600, "top-left")]);
+    await button(date, "Undo").tap();
+    assert(await button(date, "Remove").isDisabled());
+    await button(date, "Redo").tap();
+    await button(date, "Remove").tap();
+    await button(date, "Download ZIP (1/2)").waitFor();
+    await button(date, "Review batch").tap();
+    assert.equal(await date.locator("dialog input:checked").count(), 1);
+    assert(await button(date, "Repair 1 photo").isDisabled());
+    await button(date, "Find per photo").tap();
+    await button(date, "Repair 2 photos").tap();
+    await button(date, "Download ZIP (2)").waitFor();
+    await date.close();
+    const blank = await open("/remove-date-stamp/");
+    await blank.locator("#photo").setInputFiles(files[3]);
+    await button(blank, "Find corner text").waitFor();
+    assert(await button(blank, "Remove").isDisabled());
+    await blank.close();
     const p = await open("/batch-watermark-remover/");
     const input = p.locator("#photo");
     await input.setInputFiles(files);
