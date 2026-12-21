@@ -1073,3 +1073,9 @@ body:has(.workspace) .header-inner {
   .scan-links { justify-content: space-around; }
   .scan-links button.trace-text { min-height: 44px; }
 }
+
+@media (max-width: 740px) and (max-height: 745px) {
+  .workspace:not(:has(.tray)) .stage {
+    height: clamp(210px, calc(100svh - 446px), 40svh);
+  }
+}

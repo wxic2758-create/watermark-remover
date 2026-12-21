@@ -102,6 +102,14 @@ async function run(browser, engine) {
     await button(overlay,"Undo").tap();
     assert(await button(overlay,"Remove").isDisabled());
     await overlay.close();
+    const fallback = await open("/");
+    await fallback.route("**/overlay-v1.wasm", r => r.abort());
+    const unavailable = fallback.waitForEvent("requestfailed", req => req.url().endsWith("overlay-v1.wasm"));
+    await fallback.locator("#photo").setInputFiles({ name:"offline.png", mimeType:"image/png", buffer });
+    await unavailable;
+    await button(fallback, "Rectangle").tap();
+    assert(await button(fallback,"Remove").isDisabled());
+    await fallback.close();
     console.log(engine, "local model reviewed a translucent emblem without auto-erasing");
     const date = await open("/remove-date-stamp/");
     await date.locator("#photo").setInputFiles([files[0], await testPhoto(800, 600, "top-left")]);

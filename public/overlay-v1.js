@@ -62,17 +62,71 @@ function regions(heat, w, h) {
       b - t < 6
     )
       continue;
-    l = Math.max(0, l - 9);
-    t = Math.max(0, t - 5);
-    r = Math.min(w - 1, r + 9);
-    b = Math.min(h - 1, b + 5);
+    // A stamp can have a faint ring outside a stronger central symbol.
+    // Grow only through nearby positive contours, never fill a bounding box.
+    const stamp = b - t > 25 && r - l < (b - t) * 1.65;
+    const cx = (l + r) / 2,
+      cy = (b + t) / 2,
+      rx = (r - l) / 2,
+      ry = (b - t) / 2;
+    const solid = stamp && strong > 200 && Math.min(rx, ry) > 18;
+    const pad = stamp ? Math.min(22, Math.ceil((r - l) * 0.24)) : 10;
+    l = Math.max(0, l - pad);
+    t = Math.max(0, t - (stamp ? pad : 6));
+    r = Math.min(w - 1, r + pad);
+    b = Math.min(h - 1, b + (stamp ? pad : 6));
     const width = r - l + 1,
       height = b - t + 1,
       mask = new Uint8Array(width * height);
-    for (let y = t; y <= b; y++)
-      for (let x = l; x <= r; x++)
-        if (heat[y * w + x] > -1.65) mask[(y - t) * width + x - l] = 1;
+
+    for (let j = 0; j < n; j++) {
+      const x = (queue[j] % w) - l,
+        y = Math.floor(queue[j] / w) - t;
+      mask[y * width + x] = 1;
+    }
+    for (let j = 0; j < n; j++) {
+      const x = queue[j] % w,
+        y = Math.floor(queue[j] / w);
+      for (let v = Math.max(t, y - 3); v <= Math.min(b, y + 3); v++)
+        for (let u = Math.max(l, x - 3); u <= Math.min(r, x + 3); u++) {
+          const idx = (v - t) * width + u - l;
+          const inner =
+            solid && ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 < 1.14;
+          if (
+            !mask[idx] &&
+            heat[v * w + u] > (inner ? -5.6 : stamp ? -2.85 : -2.2)
+          ) {
+            mask[idx] = 1;
+            queue[n++] = v * w + u;
+          }
+        }
+    }
+    if (n > area * 1.8 || n > w * h * 0.06) continue;
+    // Small halo covers antialiasing at the original photo scale.
+    for (let j = 0; j < n; j++) {
+      const x = queue[j] % w,
+        y = Math.floor(queue[j] / w);
+      for (let v = Math.max(t, y - 1); v <= Math.min(b, y + 1); v++)
+        for (let u = Math.max(l, x - 1); u <= Math.min(r, x + 1); u++)
+          mask[(v - t) * width + u - l] = 1;
+    }
     out.push({ mask, width, height, left: l, top: t, score: strong });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 6);
+  out.sort((a, b) => b.score - a.score);
+  return out
+    .filter(
+      (o, i) =>
+        i === 0 ||
+        (o.score >= out[0].score * 0.48 &&
+          !out
+            .slice(0, i)
+            .some(
+              (a) =>
+                Math.abs(a.left + a.width / 2 - o.left - o.width / 2) <
+                  (a.width + o.width) * 0.25 &&
+                Math.abs(a.top + a.height / 2 - o.top - o.height / 2) <
+                  (a.height + o.height) * 0.25,
+            )),
+    )
+    .slice(0, 6);
 }

@@ -16,7 +16,17 @@ bg=gpu(bg).permute(0,3,1,2).contiguous()
 m=[]
 for j in range(2500):
  a=Image.new('L',(288,288));d=ImageDraw.Draw(a)
- if j%2:
+ if j%8==0:
+  d.ellipse((36,36,252,252),outline=255,width=r.randint(3,9))
+  d.ellipse((55,55,233,233),outline=255,width=r.randint(3,6))
+  d.line([(88,165),(142,90),(192,171),(88,165)],255,width=r.randint(4,13))
+  for x in range(7):d.ellipse((89+16*x,178,97+16*x,190),fill=255)
+ elif j%8==1:
+  x,y=r.randint(20,130),r.randint(20,130);v=r.randint(40,149)
+  d.rounded_rectangle((x,y,x+v,y+v),radius=r.randint(4,20),fill=255)
+  d.ellipse((x+v//4,y+v//4,x+3*v//4,y+3*v//4),fill=r.choice([0,128,255]))
+  d.polygon([(x+v,y),(x+v+30,y+50),(x+v,y+v)],fill=216)
+ elif j%2:
   font=ImageFont.truetype('/System/Library/Fonts/Supplemental/'+r.choice(['Arial Bold','Georgia','Arial','Verdana Bold','Courier New Bold','Arial Italic'])+'.ttf',r.randint(36,82))
   d.text((144,144),''.join(r.choices('ABCDEFabcdefg0184©@',k=r.randint(3,12))),255,font=font,anchor='mm')
  else:
@@ -33,19 +43,20 @@ def batch():
  a=bg[torch.randint(len(bg),(N,),device=dev)]
  a=(a*(.55+rand())+rand(3)*.26-.13).clamp(0,1)
  mask=m[torch.randint(len(m),(N,),device=dev)]*(rand()>.15)
- mask=torch.lerp(mask,F.avg_pool2d(mask,3,1,1),rand()*.42)
- col=torch.where(rand()<.8,(rand()<.86).float(),rand(3))
- x=torch.lerp(a,col,mask*(.19+.80*rand()**2))
+ mask=torch.lerp(mask,F.avg_pool2d(mask,3,1,1),rand()*.27)
+ col=torch.where(rand()<.72,(rand()<.84).float(),(rand(3)*1.6-.3).clamp(0,1))
+ x=torch.lerp(a,col,mask*(.20+.79*rand()**2))
+ x=torch.lerp(x,F.avg_pool2d(x,3,1,1,count_include_pad=False),rand()*.12)
  x=(x+torch.randn_like(x)*rand()*.006).clamp(0,1)
  y=x.mean(1,keepdim=True)
  return F.pixel_unshuffle(torch.cat((x*2-1,(y-F.avg_pool2d(y,5,1,2,count_include_pad=False))*6),1),2),F.pixel_unshuffle(mask,2)
 net=nn.Sequential(*[l for d in (1,1,2,4,6,3,2,1) for l in (nn.Conv2d(16,16,3,padding=d,dilation=d),nn.ReLU())],nn.Conv2d(16,4,1)).to(dev)
 opt=torch.optim.AdamW(net.parameters(),lr=.002)
 print('ready',time.time()-t)
-for i in range(12501):
- x,y=batch();p=net(x);loss=(F.softplus(p)-y*p).mean()+.16*(1-(2*(p.sigmoid()*y).sum()+1)/(p.sigmoid().sum()+y.sum()+1))
+for i in range(18001):
+ x,y=batch();p=net(x);loss=(F.softplus(p)-y*p).mean()+.27*(1-(2*(p.sigmoid()*y).sum()+1)/(p.sigmoid().sum()+y.sum()+1))
  opt.zero_grad();loss.backward();opt.step()
- if i in (7500,10300):opt.param_groups[0]['lr']*=.33
+ if i in (11000,15000):opt.param_groups[0]['lr']*=.33
  if i%500==0:
   print(i,time.time()-t,loss.item())
   with open(D+'/w.bin','wb') as f:

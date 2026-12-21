@@ -304,7 +304,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
       if (candidates.length) {
         change(candidates);
         select("brush");
-        note("Check the orange areas. Erase any selection you want to keep before removal.");
+        note("Check the orange areas. Use Eraser to protect anything you want to keep.");
         return;
       }
     } catch {
