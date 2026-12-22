@@ -5,11 +5,15 @@ import { Images } from "lucide-react";
 import { Hero, GuideHero, watchSectionPhotos, type GuideIntro } from "../studio/Hero";
 import { copy as t } from "@/lib/ui-strings";
 import { isSample, sampleUrl, track, type Sample } from "../studio/events";
+import { ProJob, type LogoDraft } from "../studio/pro-access";
 import type { SampleInput, Shot } from "../studio/photos";
 
 const loadWorkbench = () => import("../studio/Workbench");
 const LazyWorkbench = lazy(loadWorkbench);
 const ProOffer = lazy(() => import("../studio/ProOffer"));
+const ProWorkspace = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("../studio/ProWorkspace")) : null;
+const Checkout = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("../studio/ProCheckout")) : null;
+const ProModal = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("../studio/Modal").then(({ Modal }) => ({ default: Modal }))) : null;
 const freeLimit = 12;
 
 function showSecondBatchOffer() {
@@ -58,14 +62,33 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
   const [busy, loading] = useState(false),
     [error, say] = useState(""),
     [drop, setDrop] = useState(false);
+  const started = useRef(false);
   const locked = useRef(false);
   const operating = useRef(false);
   const pending = useRef<File[]>([]);
   const [queue, setQueue] = useState({ selected: 0, remaining: 0 });
   const [secondOffer, setSecondOffer] = useState(false);
+  const logoDraft = useRef<LogoDraft>(undefined);
+  const [proDialog, setProDialog] = useState(false);
+  const [proWorkspace, setProWorkspace] = useState(false);
   const fileBatches = useRef(0);
   const { photos, active } = session;
   const count = photos.length;
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_PRO_CHECKOUT !== "1") return;
+    if (location.hash === "#pro-access") setProDialog(true);
+    try { if (!sessionStorage.getItem("wmrn.checkout-draft")) return; }
+    catch { return; }
+    const holder = { canceled: false };
+    void import("../studio/checkoutDraft").then(({ restoreCheckoutDraft }) => restoreCheckoutDraft()).then((draft) => {
+      if (!draft || holder.canceled || started.current || input.current?.files?.length) return;
+      logoDraft.current = draft.logoDraft;
+      setSession((current) => current.photos.length ? current : { photos: draft.photos, active: draft.active });
+      pending.current = draft.pending;
+      setQueue({ selected: draft.selected, remaining: draft.pending.length });
+    }).catch(() => say("This browser couldn’t restore the local checkout draft."));
+    return () => { holder.canceled = true; };
+  }, []);
   const enter = useCallback(
     async (
       files: File[] | Demo,
@@ -75,6 +98,7 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
       advance = false,
     ) => {
       if (locked.current || operating.current || !files.length) return;
+      started.current = true;
       const base = advance ? 0 : count;
       let group = files;
       if (typeof files === "string") {
@@ -264,7 +288,7 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
       <span>{queue.selected} photos selected · {Math.ceil(queue.selected / freeLimit)} free batches{queue.remaining > 0 && ` · ${queue.remaining} waiting`}</span>
     </div>
   );
-  return (
+  const editor = (
     <section
       id="editor"
       className={count ? "editor-page" : "landing"}
@@ -332,6 +356,13 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
           busy={busy}
         />
       )}
+      {Checkout && ProModal && <div className="wrap" id="pro-access">
+        <button className="button subtle" type="button" onClick={() => setProDialog(true)}>Pro batch and pass</button>
+        {proDialog && <Suspense fallback={null}><ProModal label="Pro" close={() => setProDialog(false)}>
+          <Checkout fallback={<p>Pro checkout is currently unavailable. You can keep using all free editing and export tools.</p>} close={() => setProDialog(false)} />
+        </ProModal></Suspense>}
+      </div>}
+      {ProWorkspace && proWorkspace && <Suspense fallback={null}><ProWorkspace close={() => setProWorkspace(false)} queued={() => pending.current} /></Suspense>}
       {!count && queue.remaining > 0 && (
         <div className="wrap">
           {batchQueue}
@@ -341,4 +372,11 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
       {secondOffer && <Suspense fallback={null}><ProOffer source="second_batch" audience="file" close={() => setSecondOffer(false)} /></Suspense>}
     </section>
   );
+  if (process.env.NEXT_PUBLIC_PRO_CHECKOUT !== "1") return editor;
+  return <ProJob.Provider value={{ openBatch: () => setProWorkspace(true), logoDraft: logoDraft.current,
+    rememberLogo: (draft) => { logoDraft.current = draft; }, checkpoint: async () => {
+    if (locked.current || operating.current) throw new Error("Editor is busy");
+    const { saveCheckoutDraft } = await import("../studio/checkoutDraft");
+    await saveCheckoutDraft({ photos, active, pending: pending.current, selected: queue.selected, logoDraft: logoDraft.current });
+  } }}>{editor}</ProJob.Provider>;
 }

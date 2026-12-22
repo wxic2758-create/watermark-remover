@@ -1,0 +1,230 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { checkout, orderFacts, signedEvent } from './waffo.mjs';
+
+const ROOT = '/api/_site/pro/';
+const LIVE = 'https://watermarkremovernow.com';
+const PREVIEW = 'https://prj-3f73311c-626-watermark-remov.shipsite-preview.dev';
+const SLOT = '__Host-wmrn-pro';
+const PASS = 168 * 3600000;
+const keyFormat = /^[A-Za-z0-9_-]{43}$/;
+const eventTypes = new Set(['order.completed', 'checkout.expired', 'refund.succeeded', 'chargeback.filed']);
+const tagged = (value, prefix) => typeof value === 'string' && new RegExp(`^${prefix}_[A-Za-z0-9]{6,60}$`).test(value);
+
+function configuration(env, origin) {
+  const mode = env.WMRN_PRO_MODE;
+  if (!(mode === 'prod' && origin === LIVE && env.SHIPSITE_ENVIRONMENT === 'production') &&
+      !(mode === 'test' && origin === PREVIEW && env.SHIPSITE_ENVIRONMENT === 'preview')) return null;
+  if (!env.DB || !tagged(env.WAFFO_MERCHANT_ID, 'MER') || !tagged(env.WAFFO_STORE_ID, 'STO') ||
+      !tagged(env.WAFFO_PRODUCT_ID, 'PROD') || !env.WAFFO_PRIVATE_KEY || !env.WAFFO_WEBHOOK_PUBLIC_KEY) return null;
+  return { origin, mode, merchant: env.WAFFO_MERCHANT_ID, store: env.WAFFO_STORE_ID,
+    product: env.WAFFO_PRODUCT_ID, privateKey: env.WAFFO_PRIVATE_KEY, publicKey: env.WAFFO_WEBHOOK_PUBLIC_KEY,
+    sales: env.WMRN_PRO_SALES_OPEN === '1', db: env.DB };
+}
+
+const secret = () => randomBytes(32).toString('base64url');
+const hash = (token) => createHash('sha256').update('wmrn-pro:' + token).digest('hex');
+function cookie(request) {
+  const token = request.headers.get('cookie')?.split(/;\s*/).find((pair) => pair.startsWith(SLOT + '='))?.slice(SLOT.length + 1);
+  return keyFormat.test(token || '') ? token : null;
+}
+function json(status, body, token) {
+  const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+  if (token) headers['Set-Cookie'] = `${SLOT}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000`;
+  return Response.json(body, { status, headers });
+}
+
+async function bytes(request, limit) {
+  if (!request.body || Number(request.headers.get('content-length')) > limit) throw new Error('Invalid body');
+  const reader = request.body.getReader();
+  const output = new Uint8Array(limit);
+  let offset = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return output.subarray(0, offset);
+    if (offset + value.length > limit) { await reader.cancel(); throw new Error('Invalid body'); }
+    output.set(value, offset);
+    offset += value.length;
+  }
+}
+
+function owned(config, token) {
+  if (!token) return null;
+  return config.db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND owner_hash=?
+    ORDER BY (state IN ('creating','pending','paid')) DESC, created_at DESC LIMIT 1`)
+    .bind(config.mode, hash(token)).first();
+}
+
+function status(config, order) {
+  let state = order?.state ?? 'none';
+  if (state === 'paid') state = order.expires_at > Date.now() ? 'active' : 'expired';
+  if (state === 'creating') state = 'pending';
+  return { available: config.sales, mode: config.mode, state,
+    ...(state === 'active' ? { expiresAt: new Date(order.expires_at).toISOString() } : {}),
+    ...(state === 'pending' && order.checkout_url && order.session_expires_at > Date.now()
+      ? { checkoutUrl: order.checkout_url } : {}),
+  };
+}
+
+async function start(config, token) {
+  if (!config.sales) return json(403, { error: 'sales_closed' });
+  if (!token) return json(409, { error: 'session_required' });
+  const now = Date.now();
+  const owner = hash(token);
+  // A creating row never exposes a URL. Pending rows may have a payable
+  // order and only the provider can establish they are safe to replace.
+  const closeOrExpire = config.db.prepare(`UPDATE pro_orders
+    SET state=CASE WHEN state='paid' THEN 'expired' ELSE 'closed' END
+    WHERE mode=? AND owner_hash=? AND ((state='paid' AND expires_at<=?) OR (state='creating' AND created_at<?))`)
+    .bind(config.mode, owner, now, now - 60000);
+  const id = `wmrn_${crypto.randomUUID()}`;
+  const reserve = config.db.prepare(`INSERT OR IGNORE INTO pro_orders
+    (id,owner_hash,mode,store_id,product_id,created_at,state) VALUES (?,?,?,?,?,?,'creating')`)
+    .bind(id, owner, config.mode, config.store, config.product, now);
+  const [, inserted] = await config.db.batch([closeOrExpire, reserve]);
+  if (!inserted.meta.changes) return json(200, status(config, await owned(config, token)));
+  try {
+    const session = await checkout(config, { id, product_id: config.product });
+    await config.db.prepare(`UPDATE pro_orders SET state='pending', session_id=?, checkout_url=?, session_expires_at=?
+      WHERE id=? AND state='creating'`).bind(session.sessionId, session.url, session.expires, id).run();
+  } catch (error) {
+    await config.db.prepare(`UPDATE pro_orders SET state='closed' WHERE id=? AND state='creating'`).bind(id).run();
+    throw error;
+  }
+  return json(200, status(config, await owned(config, token)));
+}
+
+function cents(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return -1;
+  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(String(value))) return -1;
+  return Math.round(Number(value) * 100);
+}
+
+function validPrice(price) {
+  const tax = cents(price?.taxAmount);
+  return price?.currency === 'USD' && cents(price.subtotal) === 499 && tax >= 0 && cents(price.total) === 499 + tax;
+}
+
+function matches(order, providerOrder) {
+  return providerOrder?.orderMerchantExternalId === order.id &&
+    providerOrder.metadata?.wmrnOrder === order.id && providerOrder.metadata?.wmrnProduct === order.product_id;
+}
+
+async function webhook(request, config) {
+  let event;
+  try { event = signedEvent(await bytes(request, 65536), request.headers.get('X-Waffo-Signature'), config); }
+  catch { return json(401, { error: 'invalid_webhook' }); }
+  if (!event) return json(401, { error: 'invalid_webhook' });
+  const { eventType: type, eventId: id, data } = event;
+  if (!eventTypes.has(type)) return json(200, { ok: true });
+  if (!data || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return json(400, { error: 'invalid_event' });
+  const { db, mode, store, product } = config;
+  const seen = await db.prepare('SELECT 1 FROM pro_webhooks WHERE mode=? AND event_type=? AND event_id=?')
+    .bind(mode, type, id).first();
+  if (seen) return json(200, { ok: true });
+  const expiry = type === 'checkout.expired';
+  const order = await db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND store_id=? AND product_id=? AND ${expiry ? 'session_id' : 'id'}=?`)
+    .bind(mode, store, product, expiry ? data.sessionId ?? '' : data.orderMerchantExternalId ?? '').first();
+  if (!order) return json(200, { ok: true });
+
+  const facts = await orderFacts(config, order.id);
+  if (!Array.isArray(facts.onetimeOrders) || !Array.isArray(facts.payments)) throw new Error('Missing order facts');
+  const [current] = facts.onetimeOrders;
+  if (facts.onetimeOrders.length > 1 || facts.payments.length > 1) return json(409, { error: 'ambiguous_order' });
+  let update;
+  if (expiry) {
+    if (id !== order.session_id || data.status !== 'expired') return json(400, { error: 'invalid_expiry' });
+    if (facts.payments.length || (current && (!matches(order, current) || current.status !== 'canceled' || current.id !== data.orderId))) {
+      return json(503, { error: 'order_not_closed' });
+    }
+    update = db.prepare(`UPDATE pro_orders SET state='closed', checkout_url=NULL WHERE id=? AND state='pending'`).bind(order.id);
+  } else {
+    const [payment] = facts.payments;
+    if (!current || !payment) return json(503, { error: 'awaiting_provider' });
+    if (!matches(order, current) || current.status !== 'completed' || current.currency !== 'USD' ||
+        !tagged(data.orderId, 'ORD') || !tagged(data.paymentId, 'PAY') || data.orderId !== current.id ||
+        data.paymentId !== payment.id || payment.orderId !== current.id || payment.orderMerchantExternalId !== order.id ||
+        payment.status !== 'succeeded' || data.currency !== 'USD' || !validPrice(current.priceSnapshot) ||
+        !validPrice(payment.snapshotAmountDetails) || cents(payment.snapshotAmountDetails.discountAmount) !== 0 ||
+        cents(payment.snapshotAmountDetails.total) !== cents(current.priceSnapshot.total) ||
+        (order.provider_payment_id && order.provider_payment_id !== payment.id)) {
+      return json(409, { error: 'order_mismatch' });
+    }
+    if (type === 'order.completed') {
+      const paid = Date.parse(data.paymentTimestamp);
+      if (id !== payment.id || data.paymentStatus !== 'succeeded' || data.orderStatus !== 'completed' ||
+          !Number.isFinite(paid) || paid < order.created_at - 60000 || paid > Date.now() + 60000 ||
+          cents(data.chargedAmount ?? data.amount) !== cents(payment.snapshotAmountDetails.total)) {
+        return json(409, { error: 'payment_mismatch' });
+      }
+      if (payment.refundStatus !== 'refunded') {
+        update = db.prepare(`UPDATE pro_orders SET state='paid', provider_order_id=?, provider_payment_id=?,
+          paid_at=?, expires_at=?, checkout_url=NULL WHERE id=? AND state='pending'`)
+          .bind(current.id, payment.id, paid, paid + PASS, order.id);
+      }
+    }
+    if (type === 'refund.succeeded' && (data.refundStatus !== 'succeeded' || payment.refundStatus !== 'refunded')) {
+      return json(503, { error: 'awaiting_refund' });
+    }
+    update ??= db.prepare(`UPDATE pro_orders SET state='revoked', provider_order_id=?, provider_payment_id=?, checkout_url=NULL
+      WHERE id=? AND state IN ('pending','paid','expired')`).bind(current.id, payment.id, order.id);
+  }
+  await db.batch([update, db.prepare(`INSERT OR IGNORE INTO pro_webhooks (mode,event_type,event_id,received_at) VALUES (?,?,?,?)`)
+    .bind(mode, type, id, Date.now())]);
+  return json(200, { ok: true });
+}
+
+export async function pro(request, env) {
+  const url = new URL(request.url);
+  const action = url.pathname.slice(ROOT.length);
+  const config = configuration(env, url.origin);
+  if (!config) return action === 'status' && request.method === 'GET' ? json(200, { available: false, state: 'none' }) : json(404, { error: 'unavailable' });
+  try {
+    const token = cookie(request);
+    if (action === 'status' && request.method === 'GET') return json(200, status(config, await owned(config, token)));
+    if (request.method !== 'POST') return json(405, { error: 'method' });
+    if (action === 'webhook') return await webhook(request, config);
+    if (request.headers.get('origin') !== config.origin) return json(403, { error: 'origin' });
+    if (action === 'session' && config.sales) return json(200, { ok: true }, token ?? secret());
+    if (action === 'checkout') return await start(config, token);
+    if (action === 'recover') {
+      let code;
+      try { code = JSON.parse(new TextDecoder().decode(await bytes(request, 256))).code; }
+      catch { return json(400, { error: 'invalid_code' }); }
+      if (typeof code !== 'string' || !keyFormat.test(code)) return json(400, { error: 'invalid_code' });
+      const found = status(config, await owned(config, code));
+      if (found.state !== 'active') return json(404, { error: 'inactive_code' });
+      if (token && token !== code && ['active', 'pending'].includes(status(config, await owned(config, token)).state)) {
+        return json(409, { error: 'existing_pass' });
+      }
+      return json(200, found, code);
+    }
+    const order = await owned(config, token);
+    if (action === 'recovery-code' && ['pending', 'active'].includes(status(config, order).state)) return json(200, { code: token });
+    if (action === 'reconcile') {
+      // A closed tab or declined attempt need not produce a payment event.
+      // Only release an existing order when Waffo confirms it was canceled.
+      if (order?.state === 'pending' && order.session_expires_at <= Date.now()) {
+        const facts = await orderFacts(config, order.id);
+        const [current] = facts.onetimeOrders;
+        if (facts.onetimeOrders.length === 1 && !facts.payments.length && matches(order, current) && current.status === 'canceled') {
+          await config.db.prepare(`UPDATE pro_orders SET state='closed',checkout_url=NULL WHERE id=? AND state='pending'`)
+            .bind(order.id).run();
+          return json(200, status(config, await owned(config, token)));
+        }
+      }
+      return json(200, status(config, order));
+    }
+    if (action === 'use') {
+      if (status(config, order).state !== 'active') return json(403, { error: 'inactive_pass' });
+      if (request.headers.get('DNT') !== '1' && request.headers.get('Sec-GPC') !== '1' &&
+          request.headers.get('X-WMRN-Study') === 'allow' && order.first_used_at === null) {
+        await config.db.prepare(`UPDATE pro_orders SET first_used_at=? WHERE id=? AND first_used_at IS NULL AND state='paid' AND expires_at>?`)
+          .bind(Date.now(), order.id, Date.now()).run();
+      }
+      return json(200, status(config, await owned(config, token)));
+    }
+    return json(404, { error: 'unavailable' });
+  } catch {
+    return json(503, { error: 'temporarily_unavailable' });
+  }
+}

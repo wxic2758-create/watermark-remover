@@ -4,6 +4,7 @@ import "@/app/logo-preview.css";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "./Modal";
 import { box, defaultPlacement, readLogo, type Logo, type Placement } from "./logo";
+import type { LogoDraft } from "./pro-access";
 import { decodeOutput, release } from "./photos";
 
 const sliders = [
@@ -107,17 +108,18 @@ export function LogoScene({ base, logo, placement, onPreview, alt = "Repaired ph
   );
 }
 
-export default function LogoPreview({ base, close, batchLogo, onPreview }: {
+export default function LogoPreview({ base, close, batchLogo, onPreview, initial }: {
   base: Blob;
   close: () => void;
-  batchLogo: () => void;
+  initial?: LogoDraft;
+  batchLogo: (draft: Omit<LogoDraft, "shotId">) => void;
   onPreview: () => void;
 }) {
-  const [logo, setLogo] = useState<Logo>();
-  const [placement, setPlacement] = useState(defaultPlacement);
+  const [logo, setLogo] = useState<Logo | undefined>(initial?.logo);
+  const [placement, setPlacement] = useState(initial?.placement ?? defaultPlacement);
   const [error, setError] = useState("");
   const [busy, load] = useState(false);
-  const [authorized, authorize] = useState(false);
+  const [authorized, authorize] = useState(initial?.authorized ?? false);
   const latest = useRef(0);
   return (
     <Modal label="Preview a replacement logo" styleName="logo-modal" close={close}>
@@ -147,7 +149,7 @@ export default function LogoPreview({ base, close, batchLogo, onPreview }: {
       </>}
       <div className="dialog-actions">
         <button className="button subtle" type="button" onClick={close}>Back to result</button>
-        <button className="button dark" type="button" onClick={batchLogo}>Interested in replacing logos in a batch?</button>
+        <button className="button dark" type="button" disabled={busy} onClick={() => batchLogo({ logo, placement, authorized })}>Interested in replacing logos in a batch?</button>
       </div>
     </Modal>
   );

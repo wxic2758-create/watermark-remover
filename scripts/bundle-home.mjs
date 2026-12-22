@@ -15,6 +15,7 @@ const options = {
   minify: true,
   define: {
     "process.env.NODE_ENV": '"production"',
+    "process.env.NEXT_PUBLIC_PRO_CHECKOUT": JSON.stringify(process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? "1" : ""),
     "process.env.NEXT_PUBLIC_BATCH_TEST": JSON.stringify(process.env.NEXT_PUBLIC_BATCH_TEST === "1" ? "1" : ""),
   },
   write: false,
@@ -30,7 +31,7 @@ const { outputFiles, metafile } = await build({
       name: "editor-styles",
       setup(builder) {
         // Install the editor's CSS with the lazy workbench, before it mounts.
-        builder.onLoad({ filter: /(editor|logo-preview|local-batch)\.css$/ }, async ({ path }) => {
+        builder.onLoad({ filter: /(editor|logo-preview|local-batch|pro-checkout)\.css$/ }, async ({ path }) => {
           const css = transform({
             filename: path,
             code: await readFile(path),
@@ -79,10 +80,14 @@ for (const [file, chunk] of Object.entries(metafile.outputs)) {
 }
 const editorUrls = [...editor].filter((file) => !imports.has(file)).map((file) => dir + "/" + basename(file));
 assert(editorUrls.length, "Missing lazy editor modules");
-const tags =
-  [...imports]
-    .map((file) => `<link rel="modulepreload" fetchpriority="low" href="${dir}/${basename(file)}"/>`)
-    .join("") + `<script type="module" fetchpriority="low" src="${dir}/home.js"></script>`;
+// Keep the picker inside the first streamed response even if a new lazy
+// entry point changes how esbuild splits shared modules.
+const importsBySize = [...imports].sort((first, second) =>
+  metafile.outputs[second].bytes - metafile.outputs[first].bytes);
+const preload = (file) => `<link rel="modulepreload" fetchpriority="low" href="${dir}/${basename(file)}"/>`;
+const tags = importsBySize.slice(0, 5).map(preload).join("") +
+  `<script type="module" fetchpriority="low" src="${dir}/home.js"></script>`;
+const laterPreloads = importsBySize.slice(5).map(preload).join("");
 
 const page = "dist/index.html";
 const html = await readFile(page, "utf8");
@@ -110,7 +115,8 @@ const home = html
     "</style>",
     `</style><link rel="preload" href="${bodyFont}" as="font" type="font/woff2" crossorigin="" media="(max-width:740px)"/>`,
   )
-  .replace("</head>", tags + "</head>");
+  .replace("</head>", tags + "</head>")
+  .replace("</body>", laterPreloads + "</body>");
 assert(!/self\.__next_f|TURBOPACK|\/_next\/static\/chunks\/[^"]+\.js"/.test(home), "Unexpected Next runtime");
 assert(home.includes(tags) && home.includes('type="application/ld+json"'));
 await writeFile(page, home);

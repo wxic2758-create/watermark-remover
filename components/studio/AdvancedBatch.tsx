@@ -29,7 +29,13 @@ function splitDownloads(items: Item[], size: "out" | "branded", maxBytes: number
   return parts;
 }
 
-export default function AdvancedBatch({ close }: { close: () => void }) {
+export default function AdvancedBatch({ close, queued, expiry, authorizeAction, onFirstUse }: {
+  close: () => void;
+  queued?: () => File[];
+  expiry?: string;
+  authorizeAction?: () => Promise<boolean>;
+  onFirstUse?: () => void;
+}) {
   const [job, setJob] = useState<Job>(blankJob);
   const [items, setItems] = useState<Item[]>([]);
   const [selected, select] = useState<File[]>([]);
@@ -49,6 +55,7 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
   const db = useRef<IDBDatabase>(null);
   const operation = useRef<AbortController>(null);
   const report = useRef(true);
+  const used = useRef(false);
   const groupSize = batchGroupSize();
 
   useEffect(() => {
@@ -80,7 +87,7 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
     const local = db.current;
     if (!local || operation.current) return;
     if (!navigator.locks) {
-      say("Open this local test with a current mobile or desktop browser.");
+      say("Open this workspace with a current mobile or desktop browser.");
       return;
     }
     const ctl = new AbortController();
@@ -100,8 +107,13 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
         say("The saved job changed in another tab. The latest checkpoint is open.");
         return;
       }
+      if (authorizeAction && !await authorizeAction()) {
+        say("This pass is unavailable. Your work stays in this browser.");
+        return;
+      }
       ctl.signal.throwIfAborted();
       await f(local, ctl.signal);
+      if (!used.current && onFirstUse) { used.current = true; onFirstUse(); }
     }).catch((error) => {
       if (report.current) say(ctl.signal.aborted ? "Paused. Completed photos are saved here." :
         error instanceof Error && error.name === "QuotaExceededError"
@@ -259,9 +271,11 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
     });
   }
 
+  const title = expiry ? "Pro batch workspace" : "Local advanced batch test";
   return (
-    <Modal label="Local advanced batch test" close={leave} styleName="logo-modal advanced-batch">
-      <h2>Local advanced batch test</h2>
+    <Modal label={title} close={leave} styleName="logo-modal advanced-batch">
+      <h2>{title}</h2>
+      {expiry && <p>Pass ends {expiry} in your local time.</p>}
       <p>Open up to 100 photos. Groups of up to {groupSize} are processed one photo at a time. Checkpoints store your files in this browser. Clear the local job when finished.</p>
       <div className="advanced-status">
         {working && <button type="button" className="button subtle" onClick={() => operation.current?.abort()}>Pause</button>}
@@ -281,6 +295,11 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
           <input type="file" multiple {...{ webkitdirectory: "" }}
             onChange={(e) => { pick(e.target.files, true); e.target.value = ""; }} />
         </label>
+        {queued && queued().length > 0 && <button type="button" className="button subtle" onClick={() => {
+          const files = queued();
+          if (files.length + items.length > 100) { say("Keep up to 100 photos in one local job."); return; }
+          select([...files]);
+        }}>Use photos waiting in free batches</button>}
         <p>On a phone, use Choose photos and select multiple items from Files or Photos.</p>
         {selected.length > 0 && <button type="button" className="button subtle" disabled={items.length + selected.length > 100}
           onClick={() => task(async (local, signal) => {
@@ -430,7 +449,7 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
         {items.length > 0 && <button type="button" className="button subtle" disabled={working} onClick={() => {
           if (window.confirm("Clear the files and results for this local job?")) task((local) => checkpoint(local, { ...job, logo: undefined }, [], { clear: true }));
         }}>Clear local job</button>}
-        <button type="button" className="button dark" onClick={leave}>Close local test</button>
+        <button type="button" className="button dark" onClick={leave}>{expiry ? "Back to editor" : "Close local test"}</button>
       </div>
     </Modal>
   );

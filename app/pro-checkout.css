@@ -1,0 +1,24 @@
+.pro-checkout > p + p,
+.pro-checkout .pro-payment-links {
+  margin-top: .65rem;
+}
+.pro-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .65rem;
+}
+.pro-checkout label {
+  display: block;
+  margin-block: .65rem;
+}
+.pro-checkout input {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.pro-payment-links a {
+  text-decoration: underline;
+}

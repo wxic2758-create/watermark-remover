@@ -4,7 +4,13 @@
   "h1": "Contact us",
   "heroText": "Tell us what happened and which browser you used. Please leave out private photo details.",
   "ctas": [],
-  "sections": [],
+  "sections": [
+    {
+      "id": "payment-support",
+      "title": "Payment and access help",
+      "body": "For a Pro payment, access or refund request, use the email address from checkout and include the Waffo order reference and a short description. You can find the reference on your receipt. Keep your recovery code, card details, photos and logos private."
+    }
+  ],
   "schema": {
     "@context": "https://schema.org",
     "@type": "ContactPage",

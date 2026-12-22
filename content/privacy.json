@@ -29,6 +29,11 @@
       "id": "messages",
       "title": "Support requests",
       "body": "We use your email to reply and temporarily limit repeated requests to the contact form. To access, correct or delete a message, contact us using the same email address."
+    },
+    {
+      "id": "pro-privacy",
+      "title": "Pro checkout and recovery",
+      "body": "When you use Pro checkout, Waffo Pancake collects the billing details needed to process payment. We keep the order and payment references, status, and pass dates to deliver access and handle support. The browser stores a private pass cookie. Keep your recovery code private. Your photos and logos are processed locally. A checkout draft stores editor files and progress in this browser for recovery, and advanced jobs stay in this browser until you clear them. Payment and test records are distinct from offer interest. If permitted by your privacy controls, we record when a paid workspace is first used."
     }
   ]
 }

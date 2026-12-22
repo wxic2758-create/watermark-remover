@@ -2,7 +2,7 @@
   "title": "Watermark Remover Pricing | Free Full-Size Downloads",
   "description": "What’s free in WatermarkRemoverNow? See image limits, supported formats and how to save full-resolution photos with no subscription.",
   "h1": "Free original-size downloads",
-  "heroText": "WatermarkRemoverNow is free from the first repair to the final ZIP. No sign-up, credits, daily limit or payment. Your photos stay on your device.",
+  "heroText": "Edit and export original-size photos for free, from the first repair to the final ZIP. No sign-up, credits or daily limit. Your photos stay on your device.",
   "ctas": [],
   "sections": [
     {
@@ -19,6 +19,11 @@
       "id": "quality",
       "title": "Export quality",
       "body": "The editor keeps the original pixel dimensions and adds no watermark. A 4000 × 3000 input exports at 4000 × 3000. Use PNG to avoid compression loss. JPEG and WebP can change fine detail. JPEG replaces transparency with white."
+    },
+    {
+      "id": "pro-price",
+      "title": "The 7-day Pro pass",
+      "body": "Where Pro checkout is available, one pass costs $4.99 USD before applicable tax and lasts 168 hours from payment confirmation. It does not renew. The free editor includes original-size downloads and up to 12 photos per batch with no daily limit."
     }
   ]
 }

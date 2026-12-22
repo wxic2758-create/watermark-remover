@@ -1,3 +1,4 @@
+import { pro } from "./backend/pro.mjs";
 import { events as recordConversion } from './backend/conversion.mjs';
 import {contact} from "./backend/contact.mjs";
 // CSP script-src (CSP_SCRIPT_SRC wrangler var):
@@ -133,6 +134,7 @@ export default {
     }
     const secureUrl = httpsRedirectFor(request.url);
     if (secureUrl) return new Response(null, { status: httpsRedirectStatus(request.method), headers: { Location: secureUrl, "Cache-Control": "public, max-age=3600" } });
+    if (incoming.pathname.startsWith("/api/_site/pro/")) return pro(request, env);
     if(new URL(request.url).pathname === "/api/_site/contact") return contact(request,env);
     if (incoming.pathname === '/api/clarity-permission' && incoming.origin === 'https://watermarkremovernow.com' && env.SHIPSITE_ENVIRONMENT === 'production') {
       const blocked = /^(?:1|yes)$/i.test(request.headers.get('DNT') || '') || request.headers.get('Sec-GPC') === '1';

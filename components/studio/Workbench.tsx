@@ -1,7 +1,7 @@
 "use client";
 import { conversion, sizeBand, study } from '../../lib/conversion';
 import "@/app/editor.css";
-import { lazy, Suspense, useState, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useContext, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -36,6 +36,7 @@ import { copy as t } from "@/lib/ui-strings";
 import { CanvasStage, type View } from "./CanvasStage";
 import { Inspection } from "./Inspection";
 import { Modal } from "./Modal";
+import { ProJob } from "./pro-access";
 import { BatchReview, type BatchPlan } from "./BatchReview";
 import { LabScore } from "./LabScore";
 import { ShareDialog, saveBlob } from "./Share";
@@ -156,6 +157,7 @@ function usePixels(shot: Shot) {
 
 export default function Workbench({ photos, active, update, choose, queue, nextBatch, busy, error, say, operating }: Props) {
   const shot = photos[active];
+  const proJob = useContext(ProJob);
   const { marks, past, redo, width, height } = shot;
   const last = marks.at(-1);
   const { pixels, failed } = usePixels(shot);
@@ -1108,9 +1110,11 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
         />
       )}
       {popup === "share" && <ShareDialog close={() => open(null)} pair={pair} sample={shot.sample} />}
-      {popup === "logo" && shot.out && (
+      {(popup === "logo" || (proJob && popup === "batch-logo")) && shot.out && (
         <Suspense fallback={<p role="status">Opening logo preview…</p>}>
-          <LogoPreview base={shot.out} close={() => open(null)} batchLogo={() => open("batch-logo")} onPreview={() => {
+          <LogoPreview base={shot.out} close={() => open(null)}
+            initial={proJob?.logoDraft?.shotId === shot.id ? proJob.logoDraft : undefined}
+            batchLogo={(draft) => { proJob?.rememberLogo({ ...draft, shotId: shot.id }); open("batch-logo"); }} onPreview={() => {
             if (!previewed.current.has(shot.file)) {
               previewed.current.add(shot.file);
               study("logo_preview", shot.sample ? "sample" : "file");
@@ -1119,7 +1123,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
         </Suspense>
       )}
       {popup === "batch-logo" && <Suspense fallback={null}>
-        <ProOffer source="batch_logo" audience={shot.sample ? "sample" : "file"} close={() => open(null)} />
+        <ProOffer source="batch_logo" audience={shot.sample ? "sample" : "file"} close={() => open(proJob ? "logo" : null)} />
       </Suspense>}
       {popup === "next-batch" && (
         <Modal label="Open next free batch" close={() => open(null)}>

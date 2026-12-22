@@ -7,14 +7,18 @@ import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { launch } from "./browser.mjs";
 import { serve } from "./local-site.mjs";
+import { fixture, servePaymentFixture } from "./pro-payment-fixture.mjs";
 import { events } from "../backend/conversion.mjs";
 
 const live = process.env.PRO_LIVE === "1";
-const isolated = process.env.PRO_ISOLATED === "1";
+const paid = process.env.PRO_CHECKOUT === "1";
+const isolated = paid || process.env.PRO_ISOLATED === "1";
+const payments = paid ? fixture() : null;
 const screenshotDir = process.env.PRO_EVIDENCE;
 if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
 const local = live ? null : await serve();
-const origin = isolated ? local.baseURL : "https://watermarkremovernow.com";
+const paymentSite = paid ? await servePaymentFixture(payments, local.baseURL) : null;
+const origin = paid ? paymentSite.baseURL : isolated ? local.baseURL : "https://watermarkremovernow.com";
 const clean = await sharp({
   create: { width: 320, height: 240, channels: 3, background: "#1760a1" },
 }).png().toBuffer();
@@ -47,7 +51,7 @@ const DB = {
 const env = { DB, SHIPSITE_ENVIRONMENT: "production", NEXT_PUBLIC_SITE_URL: origin };
 let ip = 0;
 async function context(browser, config) {
-  const ctx = await browser.newContext({ ...config, acceptDownloads: true, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ ...config, acceptDownloads: true, reducedMotion: "reduce", ignoreHTTPSErrors: paid });
   const instance = ++ip;
   const requests = [];
   const errors = [];
@@ -55,7 +59,12 @@ async function context(browser, config) {
     const request = r.request();
     const url = new URL(request.url());
     if (url.protocol === "blob:") return r.continue();
+    if (paid && url.origin === "https://checkout.waffo.ai") {
+      assert.equal(url.searchParams.get("test"), "true");
+      return r.fulfill({ contentType: "text/html", body: `<title>Isolated fixture checkout</title><p>Simulated checkout</p><a href="${origin}/pricing/?pro=return#pro">Done</a>` });
+    }
     if (url.origin !== origin) return r.abort();
+    if (paid) return r.continue();
     if (request.method() !== "GET" && request.method() !== "HEAD") {
       assert.equal(url.pathname, "/api/_site/events");
       const data = request.postDataJSON();
@@ -77,7 +86,7 @@ async function context(browser, config) {
       assert.equal(response.status(), 201, `Live event ${data.name}`);
       return r.fulfill({ response });
     }
-    if (live || isolated) return r.continue();
+    if (live || (isolated && !paid)) return r.continue();
     const response = await r.fetch({ url: local.baseURL + url.pathname + url.search });
     return r.fulfill({ response });
   });
@@ -178,9 +187,64 @@ async function advancedFlow(browser, config, tag, count) {
   let folder;
   try {
     await ctx.addInitScript((selection) => localStorage.setItem("wmrn.selection.v1", selection), mask);
-    await start("/", "&advanced_batch=1");
+    const logoEntry = paid && ["desktop", "iphone-toolbar"].includes(tag);
+    await start(logoEntry ? "/remove-date-stamp/" : "/", "&advanced_batch=1");
+    if (paid) {
+      await p.locator("#photo").setInputFiles(files(13));
+      const queue = p.getByText("13 photos selected · 2 free batches · 1 waiting", { exact: true });
+      await queue.waitFor();
+      if (logoEntry) {
+        await button(p, "Apply to batch").click();
+        await button(p, "Repair 12 photos").click();
+        await button(p, "Preview replacement logo").click();
+        await p.getByRole("checkbox", { name: /permission/ }).check();
+        await p.locator('dialog input[type="file"]').setInputFiles({ name: "mylogo.png", mimeType: "image/png", buffer: logo });
+        await p.getByAltText("New logo").waitFor();
+        await p.getByRole("slider", { name: /Opacity/ }).fill("60");
+        await button(p, "Interested in replacing logos in a batch?").click();
+      } else await button(p, "Pro batch and pass").click();
+      await button(p, "Prepare $4.99 checkout").click();
+      const link = p.getByRole("link", { name: "Continue to Waffo checkout" });
+      await link.waitFor();
+      await capture(p, tag + "-checkout");
+      await button(p, "Show recovery code").click();
+      const recovery = await p.getByRole("textbox", { name: /Store this private code/ }).inputValue();
+      assert.match(recovery, /^[A-Za-z0-9_-]{43}$/);
+      const popup = p.waitForEvent("popup");
+      await link.click();
+      const cashier = await popup;
+      await cashier.getByText("Simulated checkout").waitFor();
+      const ref = [...payments.orders.keys()].at(-1);
+      assert.equal((await payments.send(payments.payment(ref))).status, 200);
+      await cashier.getByRole("link", { name: "Done" }).click();
+      await cashier.getByText("Pro is active until", { exact: false }).waitFor();
+      await cashier.close();
+      await button(p, "Check payment status").click();
+      await p.getByText("Pro is active until", { exact: false }).waitFor();
+      await capture(p, tag + "-active");
+      await button(p, "Continue free").click();
+      if (logoEntry) {
+        await p.getByAltText("New logo").waitFor();
+        await button(p, "Back to result").click();
+      }
+      await queue.waitFor();
+      await p.reload();
+      await queue.waitFor();
+      if (logoEntry) {
+        const restored = unzipSync(await download(p, "Download ZIP (12)"));
+        assert.equal(Object.keys(restored).length, 12);
+        await Promise.all(Object.values(restored).map(dimensions));
+        await button(p, "Preview replacement logo").click();
+        await p.getByAltText("New logo").waitFor();
+        assert.equal(await p.getByRole("slider", { name: /Opacity/ }).inputValue(), "60");
+        await button(p, "Back to result").click();
+      }
+    }
     const enter = async () => {
-      await button(p, "Open local batch test").click();
+      if (paid) {
+        await button(p, "Pro batch and pass").click();
+        await button(p, "Open Pro batch workspace").click();
+      } else await button(p, "Open local batch test").click();
       await p.getByRole("checkbox", { name: /permission/ }).check();
     };
     await enter();
@@ -293,4 +357,6 @@ try {
 } finally {
   db.close();
   local?.server.close();
+  paymentSite?.server.close();
+  payments?.close();
 }

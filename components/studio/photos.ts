@@ -168,6 +168,9 @@ export function release(c?: HTMLCanvasElement | null) {
 }
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 let sequence = 0;
+export function reserveShotIds(photos: Shot[]) {
+  for (const photo of photos) sequence = Math.max(sequence, photo.id);
+}
 // A single selection is already decoded to make its thumbnail. Hand the
 // canvas to the first editor view once. Batch inputs are released as usual
 // so opening many files never keeps a collection of full-size canvases.

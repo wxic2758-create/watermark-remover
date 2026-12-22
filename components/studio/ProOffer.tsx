@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { study, type Audience, type OfferSource } from "@/lib/conversion";
 import { Modal } from "./Modal";
+
+const Checkout = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("./ProCheckout")) : null;
 
 const seen = new Set<string>();
 function once(key: string) {
@@ -22,14 +24,19 @@ export default function ProOffer({ source, audience, close }: {
   close: () => void;
 }) {
   return (
-    <Modal label="Pro · Coming soon" close={close}>
-      <Offer source={source} audience={audience} close={close} />
+    <Modal label={Checkout ? "Pro" : "Pro · Coming soon"} close={close}>
+      <OfferEntry source={source} audience={audience} close={close} />
     </Modal>
   );
 }
 
 export function PricingOffer() {
-  return <section id="pro"><Offer source="pricing" audience="pricing" /></section>;
+  return <section id="pro"><OfferEntry source="pricing" audience="pricing" /></section>;
+}
+
+function OfferEntry(props: { source: OfferSource; audience: Audience; close?: () => void }) {
+  const fallback = <Offer {...props} />;
+  return Checkout ? <Suspense fallback={null}><Checkout fallback={fallback} close={props.close} /></Suspense> : fallback;
 }
 
 function Offer({ source, audience, close }: {
