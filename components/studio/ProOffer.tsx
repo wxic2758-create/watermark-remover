@@ -68,9 +68,9 @@ function Offer({ source, audience, selected, close }: OfferProps) {
         <div><dt>Free</dt><dd>{freeBatches} batches</dd><dd>Up to 12 photos each</dd></div>
         <div><dt>Pro</dt><dd>{proBatches === 1 ? "1 queue" : `${proBatches} queues`}</dd><dd>Up to 100 photos each</dd></div>
       </dl>
-      <p>{proBatches === 1 ? `Queue all ${selected} photos together. Save templates, review flagged results and replace logos in groups.` : "Split this selection into queues of up to 100. Templates, flagged-result review and batch logo replacement work in each queue."}</p>
+      <p>{proBatches === 1 ? `Queue all ${selected} photos together. Save templates, review flagged results and replace logos in groups.` : "Choose the editor’s next group after exporting and clearing the current queue. Templates, flagged-result review and batch logo replacement work in each queue."}</p>
     </> : !pricing && <><h2>Replace logos in batches</h2><p>Review a replacement on one photo, then apply it to a group.</p></>}
-    {!pricing && <p><strong>$4.99 USD for 7 days</strong><br />One payment. No automatic renewal.</p>}
+    {!pricing && <p><strong>$4.99 USD for 7 days</strong><br />One payment covers repeated queues during your pass. No automatic renewal.</p>}
     <div ref={panel} className="pro-offer-cta">
       {Checkout ? <Suspense fallback={<p role="status">Checking Pro availability…</p>}><Checkout fallback={intent} embedded close={close} /></Suspense> : intent}
     </div>

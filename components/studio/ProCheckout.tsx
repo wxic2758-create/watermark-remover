@@ -73,7 +73,7 @@ export default function ProCheckout({ fallback, close, embedded = false }: {
     {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
     {active ? <p role="status">Pro is active until <strong>{passExpiry(state)}</strong> in your local time.</p> : !embedded && <>
       <p><strong>$4.99 USD for 7 days</strong>. Checkout shows your payment currency and applicable tax. Your 168 hours start when payment is confirmed.</p>
-      {phase !== "pending" && <p>Work with up to 100 photos, folders, templates, batch review, replacement logos and full-size ZIPs.</p>}
+      {phase !== "pending" && <p>Start as many queues as you need while your pass is active, with up to 100 photos per queue. Use folder import, templates, batch review, replacement logos and full-size ZIPs.</p>}
     </>}
     {phase === "pending" && <p role="status">Waiting for payment confirmation. If you already paid, check again here.</p>}
     {comingBack && phase === "none" && <p role="status">Return to the browser that opened checkout, or use your recovery code after the payment is confirmed.</p>}

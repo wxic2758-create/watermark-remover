@@ -8,7 +8,7 @@ import { PricingOffer } from "../studio/ProOffer";
 const styles = readFileSync(join(process.cwd(), "app/pricing.css"), "utf8");
 
 const features = [
-  ["Photo limit per batch or queue", "12 photos", "100 photos"],
+  ["Photo limit per batch or queue", "12 per batch", "100 per queue. Start another queue any time your pass is active."],
   ["Original-size downloads", "Photos and batch ZIP", "Photos and grouped ZIPs"],
   ["Selections", "One saved selection", "Multiple named templates"],
   ["Replacement logos", "Preview on one photo", "Preview, then apply to groups"],
@@ -41,7 +41,7 @@ export default function Pricing(props: NativeRouteProps) {
           <p className="plan-price">$4.99 <span>USD / 7 days</span></p>
           <p className="plan-note">One payment. No automatic renewal.</p>
           <ul className="plan-benefits">
-            <li><Check />Queue up to 100 photos or choose a folder</li>
+            <li><Check />Up to 100 photos per queue, with as many queues as you need during your 7-day pass</li>
             <li><Check />Keep multiple templates and focus review on flagged results</li>
             <li><Check />Preview a logo, then apply it to groups</li>
             <li><Check />Pause, resume or retry without starting over</li>
@@ -52,6 +52,7 @@ export default function Pricing(props: NativeRouteProps) {
       <aside className="plan-example"><ShieldCheck aria-hidden="true" /><div>
         <h2>80 photos can go into one Pro queue</h2>
         <p>Free handles the same selection in seven batches. With Pro you queue once and work through smaller groups on your device. Both plans keep every export at its original pixel dimensions.</p>
+        <p>For 250 photos, open three Pro queues of 100, 100 and 50 with the same pass. Export each queue, clear the local job, then choose the next group from the editor.</p>
       </div></aside>
       <section className="plan-compare" aria-labelledby="compare-title">
         <h2 id="compare-title">Compare Free and Pro</h2>

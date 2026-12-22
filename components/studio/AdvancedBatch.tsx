@@ -277,7 +277,7 @@ export default function AdvancedBatch({ close, queued, expiry, authorizeAction, 
     <Modal label={title} close={leave} styleName="logo-modal advanced-batch">
       <h2>{title}</h2>
       {expiry && <p>Pass ends {expiry} in your local time.</p>}
-      <p>Open up to 100 photos. Groups of up to {groupSize} are processed one photo at a time. Checkpoints store your files in this browser. Clear the local job when finished.</p>
+      <p>Open up to 100 photos per queue. Groups of up to {groupSize} are processed one photo at a time. Export your results and clear the local job before starting the next queue.</p>
       <div className="advanced-status">
         {working && <button type="button" className="button subtle" onClick={() => operation.current?.abort()}>Pause</button>}
         {message && <p role="status">{message}</p>}
@@ -300,7 +300,7 @@ export default function AdvancedBatch({ close, queued, expiry, authorizeAction, 
           {Array.from({ length: Math.ceil(editorFiles.length / 100) }, (_, index) => {
             const files = editorFiles.slice(index * 100, index * 100 + 100);
             return <button key={index} type="button" className="button subtle" onClick={() => {
-              if (files.length + items.length > 100) { say("Clear or export the current Pro job before importing these photos."); return; }
+              if (files.length + items.length > 100) { say("Export your results and clear the current Pro job before importing these photos."); return; }
               select(files);
               say("");
             }}>{editorFiles.length <= 100 ? `Use ${files.length} editor photos` : `Use editor photos ${index * 100 + 1}–${index * 100 + files.length}`}</button>;

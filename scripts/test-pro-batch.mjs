@@ -12,6 +12,7 @@ import { events } from "../backend/conversion.mjs";
 
 const live = process.env.PRO_LIVE === "1";
 const paid = process.env.PRO_CHECKOUT === "1";
+const multiQueue = process.env.PRO_MULTI_QUEUE === "1";
 const isolated = paid || process.env.PRO_ISOLATED === "1";
 const payments = paid ? fixture() : null;
 const screenshotDir = process.env.PRO_EVIDENCE;
@@ -369,6 +370,96 @@ async function advancedFlow(browser, config, tag, count) {
   }
 }
 
+async function multiQueueFlow(browser, config, tag) {
+  assert(paid, "The multi-queue test needs the isolated payment fixture");
+  const { ctx, page: p, errors, start } = await context(browser, config);
+  const sample = async (number) => {
+    const color = { r: number % 256, g: Math.floor(number / 256), b: 190 };
+    const marker = await sharp({ create: { width: 5, height: 5, channels: 3, background: color } }).png().toBuffer();
+    const buffer = await sharp(marked).composite([{ input: marker, top: 2, left: 2 }]).png().toBuffer();
+    return { name: `synthetic-private-queue-${String(number).padStart(3, "0")}.png`, mimeType: "image/png", buffer };
+  };
+  try {
+    const samples = await Promise.all(Array.from({ length: 351 }, (_, i) => sample(i + 1)));
+    await ctx.addInitScript((selection) => localStorage.setItem("wmrn.selection.v1", selection), mask);
+    await start("/");
+    await p.locator("#photo").setInputFiles(samples.slice(0, 250));
+    const offer = p.getByRole("dialog", { name: "Your batch options" });
+    await offer.getByRole("heading", { name: "250 photos selected" }).waitFor();
+    assert.match(await offer.innerText(), /21 batches/);
+    assert.match(await offer.innerText(), /3 queues/);
+    await capture(p, tag + "-250-offer");
+    const checkoutsBefore = payments.checkoutCount;
+    await button(p, "Buy Pro for $4.99").click();
+    await p.getByRole("link", { name: "Continue to Waffo checkout" }).waitFor();
+    const ref = [...payments.orders.keys()].at(-1);
+    assert.equal((await payments.send(payments.payment(ref))).status, 200);
+    await button(p, "Check payment status").click();
+    await button(p, "Open Pro batch workspace").click();
+    const workspace = p.getByRole("dialog", { name: "Pro batch workspace" });
+    const expiry = await workspace.getByText(/^Pass ends /).innerText();
+    await workspace.getByRole("checkbox", { name: /permission/ }).check();
+
+    const exported = new Set();
+    const queues = [[1, 100], [101, 200], [201, 250], [251, 350], [351, 351]];
+    for (const [first, last] of queues) {
+      const count = last - first + 1;
+      if (first <= 250) await button(p, `Use editor photos ${first}–${last}`).click();
+      else await workspace.getByLabel("Choose photos", { exact: true }).setInputFiles(samples.slice(first - 1, last));
+      await button(p, `Start with ${count} photos`).click();
+      await workspace.getByText("Local files saved.", { exact: true }).waitFor();
+      if (first === 1) {
+        await workspace.getByLabel("Name a template").fill("Corner date");
+        await button(p, "Keep editor selection as template").click();
+      }
+      const prepare = workspace.getByRole("button", { name: /^Process next / });
+      while (await prepare.isVisible()) {
+        await prepare.click();
+        await workspace.getByText("Group checkpoint saved.", { exact: true }).waitFor();
+      }
+      await workspace.getByLabel("Show photos").selectOption("review");
+      const flagged = workspace.locator(".advanced-list button");
+      while (await flagged.count()) {
+        await flagged.first().click();
+        await button(p, "Approve repair").click();
+        await workspace.getByRole("button", { name: "Approve repair", exact: true }).waitFor({ state: "hidden" });
+      }
+      await workspace.getByText(`${count} photos · 0 waiting · 0 to check · ${count} ready`, { exact: true }).waitFor();
+      const archives = await workspace.getByRole("button", { name: /^Group \d+ repair ZIP/ }).allTextContents();
+      assert(archives.length > 0);
+      const queueExports = new Set();
+      for (const name of archives.map((name) => name.trim())) {
+        const zip = unzipSync(await download(p, name));
+        for (const [entry, image] of Object.entries(zip)) {
+          const number = Number(/synthetic-private-queue-(\d+)-clean\.png$/i.exec(entry)?.[1]);
+          assert(number >= first && number <= last && !exported.has(number), `Unexpected or duplicate ZIP entry: ${entry}`);
+          await dimensions(image);
+          const marker = await sharp(image).extract({ left: 3, top: 3, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+          assert.deepEqual([...marker], [number % 256, Math.floor(number / 256), 190]);
+          queueExports.add(number);
+          exported.add(number);
+        }
+      }
+      assert.equal(queueExports.size, count);
+      assert.equal(await workspace.getByText(/^Pass ends /).innerText(), expiry);
+      if (first === 201 || first === 351) await capture(p, `${tag}-${last}-queue-export`);
+      p.once("dialog", (dialog) => void dialog.accept());
+      await button(p, "Clear local job").click();
+      await button(p, "Clear local job").waitFor({ state: "hidden" });
+      console.log(JSON.stringify({ tag, first, last, exported: queueExports.size, archives: archives.length }));
+    }
+    assert.equal(exported.size, samples.length);
+    assert.equal(payments.checkoutCount, checkoutsBefore + 1);
+    const [order] = payments.database.prepare("SELECT state, expires_at-paid_at AS duration FROM pro_orders WHERE id=?").all(ref);
+    assert.deepEqual({ ...order }, { state: "paid", duration: 168 * 3600000 });
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ tag, exported: exported.size, checkoutCount: 1, validityHours: 168, errors }));
+  } catch (error) {
+    await capture(p, tag + "-multi-queue-error");
+    throw error;
+  } finally { await ctx.close(); }
+}
+
 const targets = [
   ["chromium", "desktop", { viewport: { width: 1440, height: 900 } }],
   ["webkit", "iphone", { isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 402, height: 874 } }],
@@ -385,7 +476,8 @@ try {
   for (const [engine, tag, config] of targets.filter(([, tag]) => chosen.includes(tag))) {
     const browser = await launch(engine);
     try {
-      if (isolated) await advancedFlow(browser, config, tag, tag === "desktop" ? 100 : 80);
+      if (multiQueue) await multiQueueFlow(browser, config, tag);
+      else if (isolated) await advancedFlow(browser, config, tag, tag === "desktop" ? 100 : 80);
       else await freeFlow(browser, config, tag, !live && tag === "desktop");
     } finally { await browser.close(); }
   }
