@@ -21,11 +21,34 @@ export function LogoControls({ placement, setPlacement }: {
     <div className="logo-controls">
       {sliders.map(([key, label, min]) => (
         <label key={key}>
-          {label} <span>{placement[key]}%</span>
+          <span>{label}</span><span>{placement[key]}%</span>
           <input type="range" min={min} max={key === "size" ? 90 : 100}
             value={placement[key]} onChange={(e) => setPlacement({ ...placement, [key]: e.target.valueAsNumber })} />
         </label>
       ))}
+    </div>
+  );
+}
+
+export function LogoPicker({ selected, disabled, pick }: {
+  selected: boolean;
+  disabled?: boolean;
+  pick: (file: File) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="logo-picker">
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/avif,.avif"
+        aria-label="Choose a logo image" hidden disabled={disabled} data-clarity-mask="true"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) pick(file);
+        }} />
+      <button className="button subtle" type="button" disabled={disabled} onClick={() => input.current?.click()}>
+        {selected ? "Change logo" : "Choose a logo image"}
+      </button>
+      {selected && <span role="status">Logo ready</span>}
     </div>
   );
 }
@@ -103,13 +126,7 @@ export default function LogoPreview({ base, close, batchLogo, onPreview }: {
       <label className="logo-permission"><input type="checkbox" checked={authorized} onChange={(e) => authorize(e.target.checked)} />
         I have permission to edit this photo and use the replacement logo.
       </label>
-      <label className="logo-picker">
-        Choose a logo image
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,.avif" disabled={!authorized || busy} data-clarity-mask="true"
-          onChange={async (e) => {
-            const picked = e.target.files?.[0];
-            e.target.value = "";
-            if (!picked) return;
+      <LogoPicker selected={!!logo} disabled={!authorized || busy} pick={async (picked) => {
             const version = ++latest.current;
             load(true);
             setError("");
@@ -121,8 +138,7 @@ export default function LogoPreview({ base, close, batchLogo, onPreview }: {
             } finally {
               if (latest.current === version) load(false);
             }
-          }} />
-      </label>
+      }} />
       {error && <p role="alert">{error}</p>}
       <LogoScene {...{ base, placement, onPreview }} logo={authorized ? logo : undefined} />
       {authorized && logo && <>

@@ -73,16 +73,19 @@ async function context(browser, config) {
         if (retry) assert.equal((await events(retry, env)).status, 201);
         return r.fulfill({ status: response.status, contentType: "application/json", body: await response.text() });
       }
+      const response = await r.fetch({ timeout: 90000 });
+      assert.equal(response.status(), 201, `Live event ${data.name}`);
+      return r.fulfill({ response });
     }
     if (live || isolated) return r.continue();
     const response = await r.fetch({ url: local.baseURL + url.pathname + url.search });
     return r.fulfill({ response });
   });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(16000);
+  page.setDefaultTimeout(live ? 90000 : 16000);
   page.on("pageerror", (error) => errors.push(error.message));
   const start = async (path = "/remove-date-stamp/", extra = "") => {
-    await page.goto(origin + path + "?qa_probe=1" + extra, { waitUntil: "domcontentloaded" });
+    await page.goto(origin + path + "?qa_probe=1" + extra, { waitUntil: live ? "commit" : "domcontentloaded" });
   };
   return { ctx, page, requests, errors, start };
 }
@@ -118,6 +121,9 @@ async function freeFlow(browser, config, tag, extra) {
     await p.getByRole("checkbox").check();
     await p.locator('dialog input[type="file"]').setInputFiles({ name: "mylogo.png", mimeType: "image/png", buffer: logo });
     await p.getByAltText("New logo").waitFor();
+    await button(p, "Change logo").waitFor();
+    await p.getByRole("status").filter({ hasText: "Logo ready" }).waitFor();
+    assert.equal(await p.locator('dialog input[type="file"]').isVisible(), false);
     await p.getByRole("slider", { name: /Opacity/ }).fill("60");
     await capture(p, tag + "-logo");
     await button(p, "Remove new logo").click();
@@ -226,9 +232,9 @@ async function advancedFlow(browser, config, tag, count) {
       await p.getByRole("button", { name: new RegExp(`^${i}\\. `) }).click();
       await button(p, "Approve repair").click();
     }
-    const logoPicker = p.getByLabel("Choose a logo image");
-    await p.waitForSelector(".advanced-batch fieldset:enabled input[type=file]:enabled");
-    await logoPicker.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: logo });
+    const chooser = p.waitForEvent("filechooser");
+    await button(p, "Choose a logo image").click();
+    await (await chooser).setFiles({ name: "logo.png", mimeType: "image/png", buffer: logo });
     await p.getByAltText("New logo").waitFor();
     await p.getByRole("checkbox", { name: /I checked/ }).check();
     await p.getByRole("button", { name: /^Add logo to next/ }).click();

@@ -4,7 +4,7 @@ import "@/app/local-batch.css";
 import { useEffect, useRef, useState } from "react";
 import { archive, fileName, decode } from "@/lib/repair";
 import { Modal } from "./Modal";
-import { LogoControls, LogoScene } from "./LogoPreview";
+import { LogoControls, LogoPicker, LogoScene } from "./LogoPreview";
 import { addLogo, defaultPlacement, readLogo, type Logo, type Placement } from "./logo";
 import { readSelection, openFile, release, runShot, suggestText, errorText } from "./photos";
 import { saveBlob } from "./Share";
@@ -378,11 +378,8 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
           {firstImage && (
             <fieldset>
               <legend>Replacement logo</legend>
-              <label className="logo-picker">Choose a logo image
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,.avif" onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) task(async (local) => {
+              <LogoPicker selected={!!job.logo} pick={(file) => {
+                  task(async (local) => {
                     const logo = await readLogo(file);
                     approveLogo(false);
                     setDraftPlacement(undefined);
@@ -391,8 +388,7 @@ export default function AdvancedBatch({ close }: { close: () => void }) {
                       items.filter((item) => item.branded).map((item) => ({ ...item, branded: undefined })),
                       { asset: { key: "logo", blob } });
                   });
-                }} />
-              </label>
+              }} />
               {logoImage && <>
                 <LogoScene base={firstImage} logo={logoImage} placement={placement} />
                 <LogoControls placement={placement} setPlacement={(placement) => {

@@ -5,10 +5,13 @@
   display: block;
   margin-block: 0.8rem;
 }
-.logo-picker input {
+.logo-picker input:not([hidden]) {
   display: block;
   max-width: 100%;
   margin-top: 0.35rem;
+}
+.logo-picker [role="status"] {
+  margin-inline-start: 0.65rem;
 }
 .logo-scene {
   position: relative;
@@ -26,15 +29,24 @@
 }
 .logo-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 0.25rem 1rem;
   margin-block: 0.8rem;
 }
-.logo-controls span {
-  float: right;
+.logo-controls label:has(input[type="range"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  align-content: start;
+  column-gap: 0.5rem;
 }
-.logo-controls input {
+.logo-controls label > span:nth-child(2) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.logo-controls input[type="range"] {
+  grid-column: 1 / -1;
   display: block;
   width: 100%;
-  min-height: 2rem;
+  min-height: 2.75rem;
 }
