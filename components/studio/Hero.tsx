@@ -164,9 +164,9 @@ export function StackPreview({ eager = false }: { eager?: boolean }) {
 function PhotoPicker({ busy, hero = false }: { busy: boolean; hero?: boolean }) {
   return (
     <label htmlFor="photo" className={"button primary photo-picker" + (hero ? " hero-action" : "")}>
-      <Upload />
       <span className="picker-prompt">{busy ? t.loading : t.choose}</span>
       <span className="picker-pending">{t.loading}</span>
+      <Upload />
     </label>
   );
 }
