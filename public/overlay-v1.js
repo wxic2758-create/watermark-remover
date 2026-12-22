@@ -10,7 +10,10 @@ self.onmessage = async ({ data: { rgba, w, h } }) => {
     const ptr = model.infer(w, h);
     if (!ptr) throw Error();
     const heat = new Float32Array(model.memory.buffer, ptr, w * h);
-    self.postMessage(regions(heat, w, h, rgba));
+    const marks = regions(heat, w, h, rgba);
+    if (marks.filter((m) => !m.repeatOnly).length < 3)
+      for (const mark of marks) completeColor(mark, rgba, w, h);
+    self.postMessage(marks);
   } catch {
     self.postMessage([]);
   }
@@ -273,4 +276,84 @@ function completeRim(mask, width, height, light, left, top, stride, rows) {
       if (radii.some((radius) => Math.abs(distance - radius) < 4.2))
         mask[j * width + i] = 1;
     }
+}
+
+// A missed sliver of saturated ink can be copied repeatedly by the repair
+// engine. Extend only a compact mark's distinctive, connected color into
+// the visible review mask. Never silently paint outside that selection.
+function completeColor(mark, rgba, w, h) {
+  const { width, height, left, top, mask, score, repeatOnly } = mark;
+  if (
+    repeatOnly ||
+    score < 700 ||
+    Math.max(width, height) > Math.min(width, height) * 1.85 ||
+    width * height > 36000
+  )
+    return;
+  const pad = 36,
+    x0 = Math.max(0, left - pad),
+    y0 = Math.max(0, top - pad);
+  const W = Math.min(w, left + width + pad) - x0,
+    H = Math.min(h, top + height + pad) - y0;
+  const region = new Uint8Array(W * H),
+    hue = new Int8Array(W * H).fill(-1);
+  const inside = new Int32Array(24),
+    outside = new Int32Array(24);
+  let ink = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x,
+        u = x + x0 - left,
+        v = y + y0 - top;
+      if (u >= 0 && u < width && v >= 0 && v < height && mask[v * width + u]) {
+        region[i] = 1;
+        ink++;
+      }
+      const k = ((y + y0) * w + x + x0) * 4,
+        r = rgba[k],
+        g = rgba[k + 1],
+        b = rgba[k + 2];
+      if (Math.max(r, g, b) - Math.min(r, g, b) < 85) continue;
+      const bin =
+        Math.round(
+          (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 12) / Math.PI +
+            24,
+        ) % 24;
+      hue[i] = bin;
+      if (region[i]) inside[bin]++;
+      else outside[bin]++;
+    }
+  const distinctive = inside.map((n, i) =>
+    Number(n > ink * 0.055 && n > outside[i] * 2),
+  );
+  // Include a neighboring hue only when supported within the detection.
+  for (const [i, seed] of distinctive.slice().entries())
+    if (seed)
+      for (const j of [(i + 1) % 24, (i + 23) % 24])
+        if (inside[j] > ink * 0.04 && outside[j] < inside[i] * 1.5)
+          distinctive[j] = 1;
+  const queue = new Int32Array(W * H);
+  let count = 0;
+  for (let i = 0; i < region.length; i++)
+    if (region[i] && distinctive[hue[i]]) queue[count++] = i;
+  if (count < ink * 0.12) return;
+  const start = count;
+  for (let j = 0; j < count; j++) {
+    const i = queue[j];
+    for (const d of [-W, W, -1, 1]) {
+      const k = i + d;
+      if (region[k] || !distinctive[hue[k]] || Math.abs((k % W) - (i % W)) > 1)
+        continue;
+      region[k] = 1;
+      queue[count++] = k;
+      if (count - start > ink * 0.55) return;
+    }
+  }
+  if (count === start) return;
+  for (let i = start; i < count; i++) {
+    const k = queue[i];
+    for (const d of [-W, W, -1, 1])
+      if (Math.abs(((k + d) % W) - (k % W)) <= 1) region[k + d] = 1;
+  }
+  Object.assign(mark, { left: x0, top: y0, width: W, height: H, mask: region });
 }

@@ -1206,7 +1206,7 @@ export async function fill(
   }
   // Preserve manual brush repairs and alpha handling. Bound the extra
   // full-resolution pass on large photos, especially on the UI fallback.
-  if (guided) {
+  if (guided && !texturedBoundary(data, mask, width, height)) {
     refineStrokes(data, mask, width, height, original);
   }
   if (hasAlpha) {
@@ -1474,4 +1474,22 @@ function limitSpikes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: nu
       if (mask[p]) for (let c = 0; c < 3; c++) data[4 * p + c] = row[x * 4 + c];
     }
   }
+}
+
+// Grain on both sides of a selection is evidence for keeping the exemplar
+// texture. Sample known triplets perpendicular to the mask boundary.
+function texturedBoundary(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
+  let samples = 0,
+    grain = 0;
+  for (let y = 2; y < h - 2; y++)
+    for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x;
+      if (mask[i]) continue;
+      const step = mask[i + 1] ? -1 : mask[i - 1] ? 1 : mask[i + w] ? -w : mask[i - w] ? w : 0;
+      if (!step || mask[i + step] || mask[i + 2 * step]) continue;
+      const k = 4 * i + 1;
+      if (Math.abs(data[k] - 2 * data[k + 4 * step] + data[k + 8 * step]) > 10) grain++;
+      samples++;
+    }
+  return samples >= 40 && grain > samples * 0.5;
 }
