@@ -272,7 +272,7 @@ async function advancedFlow(browser, config, tag, count) {
       try {
         const second = mirror.page;
         await mirror.start("/pricing/");
-        await button(second, "Restore Pro").click();
+        await second.getByRole("link", { name: "Restore Pro", exact: true }).first().click();
         await capture(second, tag + "-restore-email");
         await second.getByLabel("Payment email").fill(receipt);
         await button(second, "Send email code").click();

@@ -1,24 +1,207 @@
-.pricing-page{max-width:1080px;padding-block:clamp(38px,7vw,84px)}
-.pricing-heading{max-width:720px;margin:0 auto 34px;text-align:center}
-.pricing-heading h1{font-size:clamp(2.6rem,7vw,5rem);line-height:.98;letter-spacing:-.06em;margin:0 0 17px}
-.pricing-heading p{max-width:580px;margin:auto;color:#56534e;font-size:clamp(1rem,2vw,1.17rem)}
-.plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.plan-card{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:clamp(20px,4vw,34px);border:1px solid #d9d1c6;border-radius:22px;background:#fffdf9}
-.featured-plan{border-color:#bf481c;background:#fff3e7}
-.plan-card h2,.plan-example h2{margin:0;font-size:1.25rem}
-.plan-price{margin:8px 0 2px;font-size:clamp(2.2rem,6vw,3.65rem);font-weight:800;letter-spacing:-.06em;line-height:1.12;font-variant-numeric:tabular-nums}
-.plan-price span{font-size:.9rem;font-weight:650;letter-spacing:0;white-space:nowrap}
-.plan-note{color:#615850;font-size:.88rem;margin:6px 0}
-.plan-benefits{display:grid;gap:10px;padding:0;margin:17px 0 22px;list-style:none}
-.plan-benefits li{display:flex;align-items:flex-start;gap:9px}
-.plan-benefits svg{flex:0 0 17px;width:17px;height:17px;margin-top:4px;color:#a3340f}
-.plan-action{margin-top:auto}
-.plan-example,.plan-details{margin-top:27px;border-radius:18px;border:1px solid #ded6ca;padding:clamp(16px,3vw,24px);background:#f1ede5}
-.plan-example{display:flex;gap:13px;align-items:flex-start}.plan-example svg{flex:0 0 23px;color:#963d1b}
-.plan-example p,.plan-details p{margin:.5rem 0 0}
-.plan-compare{margin-top:42px}.plan-compare h2,.plan-details h2{margin:0 0 12px;font-size:clamp(1.45rem,4vw,2rem)}
-.plan-compare table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;font-size:clamp(.83rem,1.9vw,.97rem)}
-.plan-compare :is(th,td){border-bottom:1px solid #dbd1c4;padding:.72rem .45rem;vertical-align:top;overflow-wrap:anywhere}
-.plan-compare thead{background:#f3e5d7}.plan-compare th:first-child{width:31%}
-.plan-details a{text-decoration:underline}
-@media(max-width:690px){.plan-grid{grid-template-columns:1fr}.pricing-heading{text-align:left;margin-bottom:22px}.featured-plan{grid-row:1}.plan-card{border-radius:17px}.plan-benefits{gap:7px;margin-block:14px 17px}.plan-compare{margin-top:29px}}
+.pricing-page {
+  max-width: 1220px;
+  padding-block: clamp(38px, 7vw, 84px);
+}
+.pricing-heading {
+  max-width: 720px;
+  margin: 0 auto clamp(26px, 4vw, 48px);
+  text-align: center;
+}
+.pricing-heading h1 {
+  margin: 0 0 17px;
+  font-size: clamp(2.6rem, 7vw, 5rem);
+  line-height: .98;
+  letter-spacing: -.06em;
+}
+.pricing-heading p {
+  max-width: 580px;
+  margin: auto;
+  color: #56534e;
+  font-size: clamp(1rem, 2vw, 1.17rem);
+}
+.pricing-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: .6rem 1.05rem;
+  margin-top: 1.2rem;
+}
+.pricing-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 26px);
+}
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: clamp(18px, 2vw, 28px);
+  border: 1px solid #d9d1c6;
+  border-radius: 22px;
+  background: #fffdf9;
+  scroll-margin-top: 4rem;
+}
+.featured-plan {
+  border-color: #bf481c;
+  background: #fff3e7;
+}
+.plan-card-heading {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: .4rem .65rem;
+}
+.plan-card h2 {
+  align-content: center;
+  min-height: 1.6rem;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+.plan-recommended {
+  align-self: center;
+  padding: .18rem .55rem;
+  border: 1px solid #c57551;
+  border-radius: 999px;
+  color: #873216;
+  font-size: .75rem;
+  font-weight: 750;
+}
+.plan-price {
+  margin: .85rem 0 .2rem;
+  font-size: clamp(2.55rem, 4.25vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -.06em;
+  font-variant-numeric: tabular-nums;
+}
+.plan-price span {
+  font-size: .9rem;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.plan-term {
+  color: #615850;
+  font-size: .88rem;
+}
+.plan-scenario {
+  margin-block: 1.15rem;
+  color: #56534e;
+}
+.plan-special {
+  margin-bottom: 1rem;
+  color: #873216;
+  font-size: .88rem;
+  font-weight: 650;
+}
+.plan-card .plan-action {
+  justify-content: center;
+  min-height: 46px;
+  margin-top: auto;
+  text-align: center;
+  line-height: 1.3;
+}
+.plan-primary.button {
+  border: 1px solid #9b3519;
+  background: #9b3519;
+  color: #fff;
+}
+.plan-primary.button:hover:not(:disabled) {
+  background: #762812;
+}
+.plan-card .plan-action:disabled {
+  opacity: .65;
+}
+.pricing-action-panel,
+.plan-details {
+  margin-top: 24px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid #ded6ca;
+  border-radius: 18px;
+  background: #f1ede5;
+  overflow-wrap: anywhere;
+}
+.pricing-restore-panel {
+  margin: 0 0 24px;
+}
+.pricing-restore-panel > section {
+  max-width: 36rem;
+}
+.pricing-action-panel > p + p,
+.plan-details p {
+  margin-top: .55rem;
+}
+.plan-shared {
+  max-width: 52rem;
+  margin: 1rem auto 0;
+  color: #615850;
+  text-align: center;
+}
+.plan-compare {
+  margin-top: 42px;
+}
+.plan-compare h2,
+.plan-details h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.45rem, 4vw, 2rem);
+}
+.plan-compare table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: clamp(.83rem, 1.9vw, .97rem);
+}
+.plan-compare :is(th, td) {
+  padding: .72rem .45rem;
+  border-bottom: 1px solid #dbd1c4;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.plan-compare thead {
+  background: #f3e5d7;
+}
+.plan-compare th:first-child {
+  width: 31%;
+}
+.plan-details a {
+  text-decoration: underline;
+}
+@media (min-width: 1060px) {
+  .plan-card-heading,
+  .plan-card > h2 {
+    min-height: 3.5rem;
+    align-content: start;
+  }
+}
+@media (max-width: 1059px) {
+  .plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 690px) {
+  .plan-grid {
+    grid-template-columns: 1fr;
+  }
+  .pricing-heading,
+  .plan-shared {
+    text-align: left;
+  }
+  .pricing-shortcuts {
+    justify-content: flex-start;
+  }
+  .plan-card {
+    padding: 21px;
+    border-radius: 17px;
+  }
+  .plan-compare {
+    margin-top: 29px;
+  }
+}

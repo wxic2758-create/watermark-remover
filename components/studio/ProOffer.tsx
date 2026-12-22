@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { sizeBand, study, type Audience, type OfferSource } from "@/lib/conversion";
 import { Modal } from "./Modal";
+import PricingCards from "./PricingCards";
 import { firstMonth as discount, type ProStatus } from "./pro-access";
 
 const Checkout = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("./ProCheckout")) : null;
@@ -106,7 +107,9 @@ function Offer({ source, audience, selected, close, general, onStatus }: OfferPr
     {general && <h2>Pro passes</h2>}
     {!pricing && <p>One payment covers repeated queues during your pass. No automatic renewal.</p>}
     <div ref={panel} className="pro-offer-cta">
-      {Checkout ? <Suspense fallback={<p role="status">Checking Pro availability…</p>}><Checkout fallback={unavailable} embedded close={close} onStatus={onStatus} /></Suspense> : unavailable}
+      {Checkout ? <Suspense fallback={pricing ? <PricingCards /> : <p role="status">Checking Pro availability…</p>}>
+        <Checkout fallback={unavailable} embedded close={close} pricing={pricing} onStatus={onStatus} />
+      </Suspense> : pricing ? <><PricingCards />{unavailable}</> : unavailable}
     </div>
     {close && <div className="dialog-actions offer-choices">
       <button type="button" className="button subtle" onClick={() => { record("pro_offer_seen"); record("pro_continue_free"); close(); }}>Continue free{selected ? " in batches" : ""}</button>

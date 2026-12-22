@@ -1,16 +1,18 @@
 "use client";
 
 import "@/app/pro-checkout.css";
-import { useContext, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { firstMonth, passExpiry, proPlans, ProError, ProJob, proRequest, type ProStatus } from "./pro-access";
 import ProRestore from "./ProRestore";
+import PricingCards from "./PricingCards";
 
-export default function ProCheckout({ fallback, close, embedded = false, initialOffer = false, restoreOnly = false, onStatus }: {
+export default function ProCheckout({ fallback, close, embedded = false, initialOffer = false, restoreOnly = false, pricing = false, onStatus }: {
   fallback: ReactNode;
   close?: () => void;
   embedded?: boolean;
   initialOffer?: boolean;
   restoreOnly?: boolean;
+  pricing?: boolean;
   onStatus?: (next: ProStatus) => void;
 }) {
   const job = useContext(ProJob);
@@ -27,6 +29,8 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
   const [email, setEmail] = useState("");
   const [verificationNotice, setVerificationNotice] = useState("");
   const choiceGroup = useId();
+  const pricingAction = useRef<HTMLElement>(null);
+  const phase = state?.state;
   const enabledPlans = state?.plans;
   const availablePlans = enabledPlans ? proPlans.filter((plan) => enabledPlans.includes(plan.id)) : proPlans.slice(0, 1);
   const plan = availablePlans.find((option) => option.id === selected) ?? availablePlans[0] ?? proPlans[0];
@@ -57,6 +61,11 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
       window.removeEventListener("hashchange", hashChanged);
     };
   }, []);
+  useEffect(() => {
+    if (pricing && !recovery && (verification || phase === "pending" || restored || notice)) {
+      pricingAction.current?.focus();
+    }
+  }, [pricing, verification, phase, restored, recovery, notice]);
 
   async function act(work: () => Promise<void>, failure: string) {
     setBusy(true);
@@ -66,20 +75,26 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
     finally { setBusy(false); }
   }
 
-  const discounted = offer && plan.id === "month" && ["verify", "eligible"].includes(state?.firstMonth ?? "");
+  const discountAvailable = offer && ["verify", "eligible"].includes(state?.firstMonth ?? "");
+  const discounted = discountAvailable && plan.id === "month";
   const price = discounted ? firstMonth.price : plan.price;
 
-  function prepare() {
-    if (discounted && state?.firstMonth === "verify") {
+  function prepare(choice = plan) {
+    const firstPurchase = discountAvailable && choice.id === "month";
+    if (choice.id !== plan.id) setVerificationNotice("");
+    selectPlan(choice.id);
+    setNotice("");
+    if (firstPurchase && state?.firstMonth === "verify") {
       setVerification("email");
       return;
     }
+    setVerification(undefined);
     void act(async () => {
       try { await job?.checkpoint(); }
       catch { setNotice("Your browser couldn’t save this job. Free editing is still open. Free up browser storage before starting checkout."); return; }
       const create = async () => {
         await proRequest("session", { method: "POST" });
-        update(await proRequest("checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: plan.id, firstMonth: discounted }) }));
+        update(await proRequest("checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: choice.id, firstMonth: firstPurchase }) }));
       };
       if (!navigator.locks) { setNotice("Open checkout in an up-to-date browser."); return; }
       try { await navigator.locks.request("wmrn-pro-checkout", create); }
@@ -128,14 +143,17 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
     }, "That code couldn’t be verified. Check the code or request a new one.");
   }
 
+  if (pricing && !state) return <>
+    <PricingCards />
+    {statusFailed && <p role="status">Pro status is temporarily unavailable. <button type="button" className="button subtle"
+      onClick={() => void refresh().catch(() => setStatusFailed(true))}>Retry</button></p>}
+  </>;
   if (!state) return statusFailed
     ? <div><p role="status">Pro status is temporarily unavailable. The free editor is available.</p><button type="button" className="button subtle" onClick={() => void refresh().catch(() => setStatusFailed(true))}>Retry</button></div>
     : <p role="status">Checking Pro availability…</p>;
-  if (!state.mode) return fallback;
-  const { state: phase } = state;
+  if (!state.mode) return pricing ? <><PricingCards />{fallback}</> : fallback;
   const active = phase === "active";
-  if ((recovery || restoreOnly) && !active) return <div className="pro-checkout">
-    <ProRestore available={state.restoreAvailable === true}
+  const restorePanel = (recovery || restoreOnly) && !active && <ProRestore available={state.restoreAvailable === true}
       done={(next) => { setRestored(true); update(next); showRecovery(false); }}
       back={() => {
         if (restoreOnly) close?.();
@@ -143,14 +161,11 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
           if (!close && location.hash === "#restore-pro") history.replaceState(history.state, "", "#pro");
           showRecovery(false);
         }
-      }} />
-  </div>;
+      }} />;
+  if (!pricing && restorePanel) return <div className="pro-checkout">{restorePanel}</div>;
   const pendingPlan = proPlans.find((option) => option.days === state.passDays) ?? proPlans[0];
   const pendingPrice = state.firstMonthOrderPrice ?? pendingPlan.price;
-  return <div className="pro-checkout" data-clarity-mask="true">
-    {!state.available && phase === "none" && fallback}
-    {(!embedded || state.mode === "test" || restoreOnly) && <h2>{restoreOnly ? "Restore Pro" : state.mode === "test" ? "Pro · Test checkout" : "Pro passes"}</h2>}
-    {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
+  const statusMessages = <>
     {active ? <p role="status">{restored ? "Pro restored." : comingBack ? "Payment confirmed." : "Pro is active."}{" "}
       {state.remainingDays != null && <strong>{state.remainingDays} {state.remainingDays === 1 ? "day" : "days"} remaining.</strong>}{" "}
       Your {state.passDays ?? 7}-day pass expires on <strong>{passExpiry(state)}</strong> in your local time.</p> : !embedded && phase !== "pending" && <>
@@ -167,21 +182,8 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
     {offer && phase !== "pending" && !active && !state.firstMonth && <p role="status">The first-purchase offer is unavailable right now.</p>}
     {offer && phase !== "pending" && !active && state.firstMonth === "ineligible" && <p role="status">This checkout doesn’t qualify for the first-purchase price. If you already opened a discounted checkout, use that tab or try again after it expires.</p>}
     {state.checkoutUrl && <p>Checkout opens a new tab. Return to this tab to keep editing.</p>}
-    {!active && <p className="pro-recovery-actions"><button className="button subtle" type="button"
-      onClick={() => showRecovery(true)}>Restore Pro</button></p>}
-    {state.available && !active && phase !== "pending" && availablePlans.length > 1 && <fieldset className="pro-plan-picker" disabled={busy}>
-      <legend>Choose a Pro pass</legend>
-      <div className="pro-plan-options">
-        {availablePlans.map((option) => <label className={`pro-plan-option ${option.id === "month" ? "pro-plan-month" : ""}`} key={option.id}>
-          <input type="radio" name={choiceGroup} checked={plan.id === option.id} onChange={() => { selectPlan(option.id); setVerification(undefined); setNotice(""); }} />
-          <span>{option.days} days</span>
-          <strong>{option.id === "month" && offer && ["verify", "eligible"].includes(state.firstMonth ?? "")
-            ? <><del>${option.price}</del> ${firstMonth.price} USD</> : `$${option.price} USD`}</strong>
-          {option.id === "month" && <span className="pro-plan-recommended">Recommended</span>}
-        </label>)}
-      </div>
-    </fieldset>}
-    {discounted && verification && <form className="pro-verification" onSubmit={verify}>
+  </>;
+  const verificationForm = discounted && verification && <form className="pro-verification" onSubmit={verify}>
       {verification === "email" ? <label>Email address
         <input type="email" autoComplete="email" maxLength={64} value={email} onChange={(event) => setEmail(event.target.value)} required />
       </label> : <label>Verification code
@@ -193,17 +195,58 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
         <button type="submit" className="button pro-buy" disabled={busy}>{verification === "email" ? "Send verification code" : "Verify email"}</button>
         {verification === "code" && <button type="button" className="button subtle" disabled={busy} onClick={() => setVerification("email")}>Change email or resend</button>}
       </div>
-    </form>}
-    {discounted && verificationNotice && <p role="status">{verificationNotice}</p>}
-    <div className={close ? "dialog-actions" : "doc-actions"}>
+    </form>;
+  const actions = <>
       {active && (job ? <button className="button dark" type="button" onClick={() => { close?.(); job.openBatch(); }}>Open Pro batch workspace</button> :
         <a className="button dark" href="/#pro-access">Open Pro batch workspace</a>)}
-      {state.available && !active && phase !== "pending" && !(discounted && verification) && <button className="button pro-buy" type="button" disabled={busy} onClick={prepare}>Get {plan.days} days for ${price} USD</button>}
+      {!pricing && state.available && !active && phase !== "pending" && !(discounted && verification) && <button className="button pro-buy" type="button" disabled={busy} onClick={() => prepare()}>Get {plan.days} days for ${price} USD</button>}
       {state.checkoutUrl && <a className="button pro-buy" href={state.checkoutUrl} target="_blank" rel="noopener noreferrer">Continue to Waffo checkout</a>}
       {phase === "pending" && <button className="button subtle" type="button" disabled={busy}
         onClick={() => void act(reconcile, "Payment status is temporarily unavailable.")}>Check payment status</button>}
       {close && !embedded && <button className="button subtle" type="button" onClick={close}>Continue free</button>}
-    </div>
+  </>;
+  if (pricing) {
+    const canBuy = state.available && !active && phase !== "pending" && !busy;
+    const showPanel = state.mode === "test" || !state.available || phase !== "none" || comingBack ||
+      Boolean(verificationForm || verificationNotice || notice || (offer && !discountAvailable));
+    return <div className="pro-checkout" data-clarity-mask="true">
+      {restorePanel && <div className="pricing-action-panel pricing-restore-panel">{restorePanel}</div>}
+      <PricingCards buy={prepare} available={canBuy ? availablePlans
+        .filter((option) => !(verificationForm && option.id === plan.id)).map((option) => option.id) : []}
+        discount={(!active && discountAvailable) || (phase === "pending" && state.firstMonthOrderPrice === firstMonth.price)} />
+      {showPanel && <section className="pricing-action-panel" ref={pricingAction} tabIndex={-1} aria-label="Pass status and checkout">
+        {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
+        {!state.available && phase === "none" && fallback}
+        {statusMessages}
+        {verificationForm}
+        {discounted && verificationNotice && <p role="status">{verificationNotice}</p>}
+        {(active || phase === "pending") && <div className="doc-actions">{actions}</div>}
+        {notice && <p role="alert">{notice}</p>}
+      </section>}
+    </div>;
+  }
+  return <div className="pro-checkout" data-clarity-mask="true">
+    {!state.available && phase === "none" && fallback}
+    {(!embedded || state.mode === "test" || restoreOnly) && <h2>{restoreOnly ? "Restore Pro" : state.mode === "test" ? "Pro · Test checkout" : "Pro passes"}</h2>}
+    {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
+    {statusMessages}
+    {!active && <p className="pro-recovery-actions"><button className="button subtle" type="button"
+      onClick={() => showRecovery(true)}>Restore Pro</button></p>}
+    {state.available && !active && phase !== "pending" && availablePlans.length > 1 && <fieldset className="pro-plan-picker" disabled={busy}>
+      <legend>Choose a Pro pass</legend>
+      <div className="pro-plan-options">
+        {availablePlans.map((option) => <label className={`pro-plan-option ${option.id === "month" ? "pro-plan-month" : ""}`} key={option.id}>
+          <input type="radio" name={choiceGroup} checked={plan.id === option.id} onChange={() => { selectPlan(option.id); setVerification(undefined); setNotice(""); }} />
+          <span>{option.days} days</span>
+          <strong>{option.id === "month" && discountAvailable
+            ? <><del>${option.price}</del> ${firstMonth.price} USD</> : `$${option.price} USD`}</strong>
+          {option.id === "month" && <span className="pro-plan-recommended">Recommended</span>}
+        </label>)}
+      </div>
+    </fieldset>}
+    {verificationForm}
+    {discounted && verificationNotice && <p role="status">{verificationNotice}</p>}
+    <div className={close ? "dialog-actions" : "doc-actions"}>{actions}</div>
     {notice && <p role="alert">{notice}</p>}
     <p className="pro-payment-links"><a href="/terms/#pro-terms">Purchase and refund terms</a> · <a href="/privacy/#pro-privacy">Payment privacy</a> · <a href="/contact/#payment-support">Payment help</a></p>
   </div>;
