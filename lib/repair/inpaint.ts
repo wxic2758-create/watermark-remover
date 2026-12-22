@@ -1352,13 +1352,32 @@ const axes = [
   [-1, 2],
 ];
 function refineStrokes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
+  // Do not average a thin coherent seam into its brighter surroundings.
+  // Read from the completed patch before any directional adjustments.
+  const seams = new Uint8Array(mask.length);
+  for (let y = 2; y < h - 2; y++) {
+    for (let x = 2; x < w - 2; x++) {
+      const p = y * w + x;
+      if (!mask[p]) continue;
+      const i = p * 4 + 1;
+      for (const step of [4, w * 4, (w + 1) * 4, (w - 1) * 4]) {
+        const across = step === 4 ? w * 4 : step === w * 4 ? 4 : step === (w + 1) * 4 ? (w - 1) * 4 : (w + 1) * 4;
+        const d = data[i] - data[i - 2 * across];
+        if (Math.abs(d) < 38 || (data[i] - data[i + 2 * across]) * Math.sign(d) < 38) continue;
+        if (Math.max(Math.abs(data[i - step] - data[i]), Math.abs(data[i + step] - data[i])) < Math.abs(d) * 0.7) {
+          seams[p] = 1;
+          break;
+        }
+      }
+    }
+  }
   function distance(i: number, j: number) {
     return (
       (Math.abs(data[i] - data[j]) + 2 * Math.abs(data[i + 1] - data[j + 1]) + Math.abs(data[i + 2] - data[j + 2])) / 4
     );
   }
   for (let p = 0; p < mask.length; p++) {
-    if (!mask[p]) continue;
+    if (!mask[p] || seams[p]) continue;
     const x = p % w,
       y = Math.floor(p / w);
     let weight = 0,
@@ -1411,18 +1430,18 @@ function refineStrokes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: 
     data[i + 1] += mix * (g / weight - data[i + 1]);
     data[i + 2] += mix * (b / weight - data[i + 2]);
   }
-  limitSpikes(data, mask, w, h);
+  limitSpikes(data, mask, w, h, seams);
 }
 
 // Restrict isolated salt-and-pepper artifacts without flattening an edge.
 // Opposing gradients limit the adjustment at sharp transitions.
-function limitSpikes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
+function limitSpikes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number, seams: Uint8Array) {
   const row = new Uint8ClampedArray(w * 4);
   const above = data.slice(0, w * 4);
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const p = y * w + x;
-      if (!mask[p]) continue;
+      if (!mask[p] || seams[p]) continue;
       for (let c = 0; c < 3; c++) {
         const k = 4 * p + c;
         const a = data[k - 4],
@@ -1438,7 +1457,7 @@ function limitSpikes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: nu
     above.set(data.subarray(y * w * 4, (y + 1) * w * 4));
     for (let x = 1; x < w - 1; x++) {
       const p = y * w + x;
-      if (mask[p]) for (let c = 0; c < 3; c++) data[4 * p + c] = row[x * 4 + c];
+      if (mask[p] && !seams[p]) for (let c = 0; c < 3; c++) data[4 * p + c] = row[x * 4 + c];
     }
   }
 }
