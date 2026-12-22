@@ -7,6 +7,8 @@ const status = async (token) => (await request('status', { method: 'GET', token 
 const session = async () => (await request('session')).headers.get('set-cookie').split(';')[0].split('=')[1];
 try {
   assert.deepEqual(await (await request('status', { method: 'GET', base: 'https://watermarkremovernow.com' })).json(), { available: false, state: 'none' });
+  assert.deepEqual(await (await request('status', { method: 'GET', headers: { 'X-WMRN-Test-Access': '' } })).json(), { available: false, state: 'none' });
+  assert.equal((await request('session', { headers: { 'X-WMRN-Test-Access': 'x'.repeat(43) } })).status, 404);
   assert.equal((await request('session', { headers: { origin: 'https://example.org' } })).status, 403);
   assert.equal((await request('checkout')).status, 409);
   const owner = await session();
@@ -15,6 +17,7 @@ try {
   assert.equal((await request('checkout', { token: owner })).status, 503);
   assert.equal(test.checkoutCount, 0);
   test.wrongStore = false;
+  test.unapprovedWebsite = true;
   const concurrent = await Promise.all(Array.from({ length: 3 }, () => request('checkout', { token: owner })));
   assert(concurrent.every((response) => response.status === 200));
   assert.equal(test.checkoutCount, 1);

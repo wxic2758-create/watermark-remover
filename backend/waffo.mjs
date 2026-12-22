@@ -9,8 +9,8 @@ async function post(config, path, body) {
   const digest = createHash('sha256').update(raw).digest('base64');
   const signature = sign('sha256', Buffer.from(`POST\n${path}\n${timestamp}\n${digest}`), config.privateKey).toString('base64');
   const response = await fetch(api + path, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), body: raw,
-    headers: { 'Content-Type': 'application/json', 'X-Merchant-Id': config.merchant,
+    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000), body: raw,
+    headers: { 'Content-Type': 'application/json', 'X-Environment': config.mode, 'X-Merchant-Id': config.merchant,
       'X-Timestamp': timestamp, 'X-Signature': signature },
   });
   if (!response.ok) throw new Error('Provider request failed');
@@ -27,7 +27,12 @@ export async function checkout(config, order) {
   });
   const product = store?.onetimeProducts?.find((candidate) => candidate.id === order.product_id);
   const price = product?.prices?.find((candidate) => candidate.currency === 'USD')?.priceInfo;
-  if (store?.id !== config.store || new URL(store.website).origin !== 'https://watermarkremovernow.com' ||
+  // Waffo can return a null website for an unapproved test storefront.
+  // The dedicated store ID is still required and any populated website must match.
+  const websiteMatches = store?.website
+    ? new URL(store.website).origin === 'https://watermarkremovernow.com'
+    : config.mode === 'test' && store?.website === null;
+  if (store?.id !== config.store || !websiteMatches ||
       (config.mode === 'prod' && store.prodEnabled !== true) || product?.status !== 'active' ||
       price?.amount !== '4.99' || price.taxCategory !== 'saas') throw new Error('Unexpected storefront or product');
   const data = await post(config, '/v1/actions/checkout/create-session', {

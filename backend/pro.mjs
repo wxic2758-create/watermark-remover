@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { checkout, orderFacts, signedEvent } from './waffo.mjs';
 
 const ROOT = '/api/_site/pro/';
@@ -180,7 +180,13 @@ export async function pro(request, env) {
   const url = new URL(request.url);
   const action = url.pathname.slice(ROOT.length);
   const config = configuration(env, url.origin);
-  if (!config) return action === 'status' && request.method === 'GET' ? json(200, { available: false, state: 'none' }) : json(404, { error: 'unavailable' });
+  const testAccess = request.headers.get('X-WMRN-Test-Access');
+  const testAuthorized = keyFormat.test(testAccess || '') && keyFormat.test(env.WMRN_PRO_TEST_ACCESS || '') &&
+    timingSafeEqual(Buffer.from(testAccess), Buffer.from(env.WMRN_PRO_TEST_ACCESS));
+  if (!config || (config.mode === 'test' && action !== 'webhook' && !testAuthorized)) {
+    return action === 'status' && request.method === 'GET'
+      ? json(200, { available: false, state: 'none' }) : json(404, { error: 'unavailable' });
+  }
   try {
     const token = cookie(request);
     if (action === 'status' && request.method === 'GET') return json(200, status(config, await owned(config, token)));

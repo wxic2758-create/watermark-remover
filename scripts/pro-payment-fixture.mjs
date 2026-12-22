@@ -37,12 +37,14 @@ export function fixture() {
     },
   };
   const env = { SHIPSITE_ENVIRONMENT: 'preview', WMRN_PRO_MODE: 'test', WMRN_PRO_SALES_OPEN: '1',
+    WMRN_PRO_TEST_ACCESS: 'f'.repeat(43),
     WAFFO_MERCHANT_ID: 'MER_Fixture1', WAFFO_STORE_ID: 'STO_Fixture1', WAFFO_PRODUCT_ID: 'PROD_Fixture1',
     WAFFO_PRIVATE_KEY: privateKey, WAFFO_WEBHOOK_PUBLIC_KEY: publicKey, DB };
   const orders = new Map();
   const baseFetch = globalThis.fetch;
   let checkoutCount = 0;
   let wrongStore = false;
+  let unapprovedWebsite = false;
   const apiPath = '/api/_site/pro/';
   globalThis.fetch = async (url, options) => {
     const parsed = new URL(url);
@@ -51,6 +53,8 @@ export function fixture() {
     const timestamp = options.headers['X-Timestamp'];
     const digest = createHash('sha256').update(options.body).digest('base64');
     assert.equal(options.headers['X-Merchant-Id'], env.WAFFO_MERCHANT_ID);
+    assert.equal(options.headers['X-Environment'], env.WMRN_PRO_MODE);
+    assert.equal(options.redirect, 'manual');
     assert(verify('sha256', Buffer.from(`POST\n${parsed.pathname}\n${timestamp}\n${digest}`), publicKey,
       Buffer.from(options.headers['X-Signature'], 'base64')));
     if (parsed.pathname.endsWith('create-session')) {
@@ -70,7 +74,7 @@ export function fixture() {
     assert.equal(parsed.pathname, '/v1/graphql');
     if (body.variables.id) {
       return Response.json({ data: { store: { id: env.WAFFO_STORE_ID,
-        website: wrongStore ? 'https://example.test' : 'https://watermarkremovernow.com', prodEnabled: false,
+        website: wrongStore ? 'https://example.test' : unapprovedWebsite ? null : 'https://watermarkremovernow.com', prodEnabled: false,
         onetimeProducts: [{ id: env.WAFFO_PRODUCT_ID, status: 'active', prices: [
           { currency: 'USD', priceInfo: { amount: '4.99', taxCategory: 'saas' } },
         ] }] } } });
@@ -87,7 +91,7 @@ export function fixture() {
     }] } });
   };
   const request = (action, { method = 'POST', token, headers, body, base = origin, config = env } = {}) => worker.fetch(
-    new Request(base + apiPath + action, { method, headers: { origin: base,
+    new Request(base + apiPath + action, { method, headers: { origin: base, 'X-WMRN-Test-Access': env.WMRN_PRO_TEST_ACCESS,
       ...(token ? { cookie: `__Host-wmrn-pro=${token}` } : {}), ...headers }, body }), config);
   function payment(ref) {
     const row = orders.get(ref);
@@ -104,7 +108,8 @@ export function fixture() {
   }
   const close = () => { globalThis.fetch = baseFetch; database.close(); };
   return { env, origin, request, payment, send, close, database, orders, get checkoutCount() { return checkoutCount; },
-    set wrongStore(value) { wrongStore = value; } };
+    set wrongStore(value) { wrongStore = value; },
+    set unapprovedWebsite(value) { unapprovedWebsite = value; } };
 }
 
 // Use real HTTPS for browser cookie tests. WebKit's intercepted-request
