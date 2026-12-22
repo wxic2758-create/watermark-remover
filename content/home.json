@@ -20,7 +20,7 @@
         },
         {
           "title": "Review and save",
-          "body": "Select Remove, then Inspect details to check edges up close. Compare with the original and download a full-size copy."
+          "body": "Select Remove, then check the repaired area up close. Compare with the original and download a full-size copy."
         }
       ]
     },
@@ -71,7 +71,7 @@
     },
     {
       "question": "What if text or rough edges remain?",
-      "answer": "Open Inspect details after removal. Compare the suggested area with the original. If a thin fringe is detected, try Clean edges and undo it if the result looks worse. For missing letters or a mark across a face, edit the selection by hand."
+      "answer": "After removal, choose Inspect details, Check edges or Check texture to compare a close-up with the original. When Preview is available, compare it with Result before you select Apply touch-up. You can undo it. For missed letters or a mark across a face, edit the selection by hand."
     }
   ],
   "schema": {

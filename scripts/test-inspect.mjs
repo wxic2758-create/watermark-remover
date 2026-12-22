@@ -55,6 +55,28 @@ for (let y = 148; y <= 173; y++) {
   data.set([163, 170, 183, 255], at(622, y));
 }
 assert.equal(scan().points.length, 0);
+// A manual box may leave a narrow gap, and the repaired interior can bleed.
+const clean = data.slice();
+const guide = {
+  getContext: () => ({
+    getImageData: (...args) => ({ data: read(clean, ...args) }),
+  }),
+};
+for (const gap of [0, 1]) {
+  for (let y = 148; y <= 173; y++) {
+    data.set([110, 135, 150, 255], at(620, y));
+    data.set([62, 80, 91, 255], at(621, y));
+    data.set([62, 80, 91, 255], at(622, y));
+    data.set([215, 220, 214, 255], at(621 + gap, y));
+  }
+  const match = inspect(
+    { width: w, height: h, getContext: () => ctx },
+    (top, rows) => read(mask, 0, top, w, rows),
+    guide,
+  );
+  assert.equal(match.risk, "fringe");
+  assert(match.points.every((p) => p.x === 621 + gap));
+}
 mask.fill(0);
 assert.equal(scan(), undefined);
 console.log(

@@ -38,7 +38,7 @@
     {
       "id": "inspect",
       "title": "Check the repair up close",
-      "body": "Review flagged photos in the filmstrip first. Open Inspect details to check edges against the original. If a touch-up softens real detail, undo it before downloading the ZIP. Unflagged photos can still need a manual check."
+      "body": "Review flagged photos in the filmstrip first. Choose Check edges or Check texture to compare the repair with the original. If a touch-up softens real detail, undo it before downloading the ZIP. Unflagged photos can still need a manual check."
     }
   ],
   "faq": [

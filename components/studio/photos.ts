@@ -676,24 +676,38 @@ export async function runShot(
       });
     }
     signal.throwIfAborted();
-    const out = await encode(result ?? original, "png");
+    // Start the immutable PNG snapshot before reading the selection. Analysis
+    // never writes to either canvas and can overlap the browser encoder.
+    const output = encode(result ?? original, "png");
+    let detail: Detail | undefined;
+    try {
+      if (mask) {
+        const ctx = mask.getContext("2d")!;
+        const rectangle = marks.length === 1 && marks[0].kind === "rect";
+        detail = inspect(result!, (top, rows) => ctx.getImageData(0, top, shot.width, rows).data,
+          rectangle ? original : undefined);
+      } else if (patch) {
+        // Reuse the exact native caption mask instead of rasterizing the
+        // whole trace again for every horizontal strip.
+        const { x, y, width, height, extended, factor: f } = patch;
+        detail = inspect(original, (top, rows) => {
+          if (top + rows <= y * f || top >= (y + height) * f) return;
+          const alpha = new Uint8ClampedArray(shot.width * rows * 4);
+          for (let v = Math.max(top, y*f); v < Math.min(top+rows, (y+height)*f); v++) {
+            const offset = (Math.floor(v/f)-y)*width;
+            let i = ((v-top)*shot.width + x*f)*4+3;
+            for (let u = 0; u < width; u++) {
+              if (extended[offset+u]) for (let p=0; p<f; p++) alpha[i+p*4]=255;
+              i += f*4;
+            }
+          }
+          return alpha;
+        });
+      }
+    } catch { /* Optional analysis must never prevent a download. */ }
+    const out = await output;
     signal.throwIfAborted();
     const past = marks === shot.marks ? shot.past : [shot.marks, ...shot.past].slice(0, 100);
-    let detail: Detail | undefined;
-    let strip: HTMLCanvasElement | undefined;
-    try {
-      detail = inspect(result ?? original, (top, rows) => {
-        if (mask) return mask.getContext("2d")!.getImageData(0, top, shot.width, rows).data;
-        // Caption patches have a single native trace and no full-size mask.
-        strip ??= canvas(shot.width, rows);
-        const ctx = strip.getContext("2d", {willReadFrequently:true})!;
-        if (strip.height < rows) strip.height = rows;
-        ctx.clearRect(0, 0, shot.width, rows);
-        drawStroke(strip, marks[0], {width:shot.width, height:shot.height, x:0, y:top});
-        return ctx.getImageData(0, 0, shot.width, rows).data;
-      });
-    } catch { /* Optional analysis must never prevent a download. */ }
-    finally { release(strip); }
     return { ...shot, marks, past, out, detail, beforeTouchUp: undefined, redo: [], downloaded: false };
   } finally {
     release(original);
