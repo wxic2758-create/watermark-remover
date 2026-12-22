@@ -18,7 +18,7 @@
     "preview": "node scripts/local-site.mjs",
     "cards": "node scripts/social-card.mjs",
     "test:studio": "node scripts/test-studio.mjs",
-    "test:engine": "REPAIR_BROWSERS=chromium,webkit node scripts/test-repair.mjs && TRACE_BROWSERS=chromium,webkit node scripts/test-trace.mjs && DETECT_BROWSERS=chromium,webkit node scripts/test-detect.mjs",
+    "test:engine": "node scripts/overlay/check-restore.mjs && REPAIR_BROWSERS=chromium,webkit node scripts/test-repair.mjs && TRACE_BROWSERS=chromium,webkit node scripts/test-trace.mjs && DETECT_BROWSERS=chromium,webkit node scripts/test-detect.mjs",
     "test:lab": "node --experimental-strip-types scripts/repair-lab.mjs --check && node --experimental-strip-types scripts/hero-demo.mjs --check",
     "test:site": "node scripts/test-site.mjs",
     "test:startup": "node scripts/test-startup.mjs",

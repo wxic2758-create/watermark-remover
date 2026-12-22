@@ -396,54 +396,48 @@ export function drawMask(c: HTMLCanvasElement, marks: Stroke[]) {
 // serializing a selection or applying it to another image drops this hint.
 type Details = {
   extended: Uint8Array;
-  delta: Int8Array;
-  mix: boolean;
+  delta: Int16Array;
 };
+type CaptionResult = Details | { extended: Uint8Array; delta: null } | null;
 type Patch = Details & {
-  original: Stroke;
   file: Blob;
   factor: number;
   x: number;
   y: number;
   width: number;
   height: number;
-  mask: Uint8Array;
 };
 const patches = new WeakMap<Stroke, Patch>();
 
 export async function recoverCaption(
   source: HTMLCanvasElement,
   file: Blob,
-  mark: Stroke,
+  mark: Stroke | undefined,
   signal: AbortSignal,
 ) {
-  if (!mark.trace || mark.kind !== "trace" || signal.aborted) return mark;
-  const [[l, t], [r, b]] = mark.points;
+  if (signal.aborted || (mark && (!mark.trace || mark.kind !== "trace"))) return mark;
+  const [[l, t], [r, b]] = mark?.points ?? [
+    [0.5, 0.5],
+    [0.5, 0.5],
+  ];
   // Use integer scales so each trace cell corresponds to an exact block
   // of full-resolution pixels. Never resample the export.
-  const factor = Math.ceil(
-    Math.max(((r - l) * source.width) / 540, ((b - t) * source.height) / 112),
-  );
+  const factor = !mark
+    ? Math.max(1, Math.round(source.width / 1360))
+    : Math.ceil(Math.max(((r - l) * source.width) / 540, ((b - t) * source.height) / 112));
   if (factor < 1 || factor > 5) return mark;
   const W = source.width / factor,
     H = source.height / factor;
   const span = (r - l) * W,
     line = (b - t) * H;
-  if (span < 110 || span < line * 2 || span > 570 || line < 14 || line > 120)
-    return mark;
+  if (mark && (span < 110 || span < line * 2 || span > 570 || line < 14 || line > 120)) return mark;
 
-  const width = Math.min(640, W & ~1),
+  const width = Math.min(768, W & ~1),
     height = Math.min(182, H & ~1);
-  const x = Math.max(
-    0,
-    Math.min(Math.floor(W) - width, Math.floor(((l + r) * W - width) / 2)),
-  );
-  const y = Math.max(
-    0,
-    Math.min(Math.floor(H) - height, Math.floor(((t + b) * H - height) / 2)),
-  );
-  if (l * W < x || t * H < y || r * W > x + width || b * H > y + height)
-    return mark;
+  const x = Math.max(0, Math.min(Math.floor(W) - width, Math.floor(((l + r) * W - width) / 2)));
+  const y = Math.max(0, Math.min(Math.floor(H) - height, Math.floor(((t + b) * H - height) / 2)));
+  if (!mark && (width < 240 || height < 128)) return;
+  if (l * W < x || t * H < y || r * W > x + width || b * H > y + height) return mark;
 
   let job: Worker | undefined;
   const tile = canvas(width, height);
@@ -463,24 +457,24 @@ export async function recoverCaption(
     );
     const rgba = context.getImageData(0, 0, width, height).data;
     context.clearRect(0, 0, width, height);
-    drawStroke(tile, mark, { width: W, height: H, x, y });
-    const ink = tile.getContext("2d")!.getImageData(0, 0, width, height).data;
+    if (mark) drawStroke(tile, mark, { width: W, height: H, x, y });
+    const ink = mark ? context.getImageData(0, 0, width, height).data : null;
     const mask = new Uint8Array(width * height);
     let selected = 0,
       dark = 0;
     for (let i = 0; i < mask.length; i++) {
       if (rgba[4 * i + 3] !== 255) return mark;
-      if (!ink[4 * i + 3]) continue;
-      mask[i] = 1;
+      if (ink && !ink[4 * i + 3]) continue;
+      if (ink) mask[i] = 1;
       selected++;
       if (rgba[4 * i + 1] < 90) dark++;
     }
-    if (!selected || dark < selected * 0.62) return mark;
-    const worker = new Worker("/restore-v1.js");
+    if (!selected || dark < selected * (mark ? 0.62 : 0.48)) return mark;
+    const worker = new Worker("/restore-v2.js");
     job = worker;
-    const result = await new Promise<Details | null>((resolve) => {
+    const result = await new Promise<CaptionResult>((resolve) => {
       const stop = () => finish(null);
-      const finish = (data: Details | null) => {
+      const finish = (data: CaptionResult) => {
         clearTimeout(timeout);
         signal.removeEventListener("abort", stop);
         resolve(data);
@@ -489,16 +483,13 @@ export async function recoverCaption(
       signal.addEventListener("abort", stop, { once: true });
       worker.onerror = stop;
       worker.onmessage = (e) => finish(e.data);
-      worker.postMessage(
-        { rgba, mask, w: width, h: height, shadow: mark.shadow },
-        [rgba.buffer],
-      );
+      worker.postMessage({ rgba, mask, w: width, h: height, search: !mark }, [rgba.buffer]);
     });
     if (
       !result ||
       signal.aborted ||
       result.extended.length !== mask.length ||
-      result.delta.length !== mask.length * 3
+      (result.delta && result.delta.length !== mask.length * 3)
     )
       return mark;
     const next = {
@@ -508,16 +499,16 @@ export async function recoverCaption(
         [(x + width) / W, (y + height) / H],
       ]),
     };
+    if (result.delta === null) return next;
     patches.set(next, {
-      ...result,
-      original: mark,
+      extended: result.extended,
+      delta: result.delta,
       file,
       factor,
       x,
       y,
       width,
       height,
-      mask,
     });
     return next;
   } catch {
@@ -528,88 +519,25 @@ export async function recoverCaption(
   }
 }
 
-// Prefer the texture already present in the source when an interpolated
-// patch would introduce a large color discontinuity.
-function correctedChannel(
-  p: Patch,
-  i: number,
-  src: number,
-  filled: number,
-  d: number,
-) {
-  const predicted = src + d;
-  if (!p.mask[i]) return predicted;
-  const gap = predicted - filled;
-  if (!p.original.shadow)
-    return (
-      filled + gap * Math.min(0.92, 0.07 + Math.max(0, gap - 3, -gap - 19) / 56)
-    );
-  if (p.mix && d > 0) return filled + gap * Math.min(1, d / 10) * 0.82;
-  return filled;
-}
-
-function restoreCaption(
-  p: Patch,
-  src: HTMLCanvasElement,
-  dest: HTMLCanvasElement,
-) {
-  const { width: w, height: h, x, y, extended, mask, delta, mix } = p;
-  if (p.factor > 1) {
-    applyScaled(p, src, dest);
-    return;
-  }
-  const a = src.getContext("2d")!.getImageData(x, y, w, h).data;
-  const ctx = dest.getContext("2d")!;
-  const image = ctx.getImageData(x, y, w, h);
-  const b = image.data;
-  for (let i = 0; i < mask.length; i++)
-    if (extended[i]) {
-      for (let j = 0; j < 3; j++) {
-        const c = i * 4 + j;
-        b[c] = correctedChannel(p, i, a[c], b[c], delta[i * 3 + j]);
-      }
-    }
-  // Suppress low-amplitude seams without smoothing strong edges or grain
-  // in the faintest shadows. The crop has been checked for opaque pixels.
-  if (mix || !p.original.shadow) {
-    const prev = b.slice();
-    for (let i = w + 1; i < mask.length - w - 1; i++)
-      if (extended[i] && i % w && i % w < w - 1) {
-        for (let c = 4 * i; c < 4 * i + 3; c++) {
-          let d = 0;
-          for (let v = -1; v <= 1; v++)
-            for (let u = -1; u <= 1; u++) {
-              const e = prev[c + 4 * (u + v * w)] - prev[c];
-              d += e * Math.max(0, 1 - Math.abs(e) / 22);
-            }
-          b[c] = prev[c] + d / 8;
-        }
-      }
-  }
-  ctx.putImageData(image, x, y);
-}
-
 // Read in strips to keep temporary memory bounded on high-density phones.
 // Correct colors only in the reviewed cells, preserving original texture.
-function applyScaled(
-  p: Patch,
-  src: HTMLCanvasElement,
-  dest: HTMLCanvasElement,
-) {
+function restoreCaption(p: Patch, dest: HTMLCanvasElement) {
   const { width: w, height: h, x, y, factor: f, extended, delta } = p;
   const ctx = dest.getContext("2d")!;
-  const g = src.getContext("2d")!;
   for (let top = 0; top < h; top += 12) {
     const rows = Math.min(h - top, 12);
-    const a = g.getImageData(x * f, (y + top) * f, w * f, rows * f).data;
     const image = ctx.getImageData(x * f, (y + top) * f, w * f, rows * f);
     const b = image.data;
     for (let j = 0; j < rows * f; j++)
       for (let u = 0; u < w * f; u++) {
         const i = (top + Math.floor(j / f)) * w + Math.floor(u / f);
+        if (!extended[i]) continue;
         const k = (j * w * f + u) * 4;
+        if (f === 1) {
+          for (let c = 0; c < 3; c++) b[k + c] += delta[3 * i + c];
+          continue;
+        }
         for (let c = 0; c < 3; c++) {
-          if (!extended[i]) continue;
           const X = (u + 0.5) / f - 0.5,
             Y = top + (j + 0.5) / f - 0.5;
           const left = Math.max(0, Math.min(w - 2, Math.floor(X))),
@@ -620,10 +548,48 @@ function applyScaled(
           const d =
             (delta[id] * (1 - dx) + delta[id + 3] * dx) * (1 - dy) +
             (delta[id + 3 * w] * (1 - dx) + delta[id + 3 * w + 3] * dx) * dy;
-          b[k + c] = correctedChannel(p, i, a[k + c], b[k + c], d);
+          b[k + c] += d;
         }
       }
     ctx.putImageData(image, x * f, (y + top) * f);
+  }
+  if (f > 1) smoothResampledEdges(p, ctx);
+}
+
+// Bilinear interpolation can leave a one-pixel rim on large photos.
+// Use the same unfiltered neighbors across strips to avoid horizontal seams.
+function smoothResampledEdges(p: Patch, ctx: CanvasRenderingContext2D) {
+  const { width: w, height: h, x, y, factor: f, extended } = p;
+  const width = w * f;
+  let carry: Uint8ClampedArray | undefined;
+  for (let top = 0; top < h; top += 12) {
+    const rows = Math.min(h - top, 12) * f;
+    const pad = top ? 1 : 0;
+    const size = rows + pad + Number(top * f + rows < h * f);
+    const image = ctx.getImageData(x * f, (y + top) * f - pad, width, size);
+    const raw = image.data.slice();
+    if (carry) raw.set(carry);
+    carry = raw.slice((rows + pad - 1) * width * 4, (rows + pad) * width * 4);
+    for (let j = 1; j < size - 1; j++)
+      for (let u = 1; u < width - 1; u++) {
+        if (!extended[(top + Math.floor((j - pad) / f)) * w + Math.floor(u / f)]) continue;
+        const k = (j * width + u) * 4;
+        for (let c = k; c < k + 3; c++) {
+          let total = 0,
+            weights = 0;
+          const limit = 12 + 0.2 * raw[c];
+          for (let v = -1; v <= 1; v++)
+            for (let a = -1; a <= 1; a++) {
+              if (!v && !a) continue;
+              const diff = raw[c + 4 * (a + v * width)] - raw[c];
+              const weight = 1 / (1 + (diff / limit) ** 2);
+              total += diff * weight;
+              weights += weight;
+            }
+          image.data[c] = raw[c] + (0.86 * total) / weights;
+        }
+      }
+    ctx.putImageData(image, x * f, (y + top) * f - pad, 0, pad, width, rows);
   }
 }
 
@@ -634,21 +600,32 @@ export async function runShot(
   onProgress: (n: number) => void,
 ) {
   const original = await decode(shot.file);
-  const mask = canvas(shot.width, shot.height);
+  let mask: HTMLCanvasElement | undefined;
   let result: HTMLCanvasElement | undefined;
   try {
     signal.throwIfAborted();
     const hint = marks.length === 1 ? patches.get(marks[0]) : undefined;
     const patch = hint?.file === shot.file ? hint : undefined;
-    // Rasterize both layers in the same coordinate system as the orange
-    // review mask, including half-pixel boundaries on odd-size photos.
-    drawMask(mask, patch ? [toTrace(patch.mask, patch.width, patch.height, marks[0].points)] : marks);
-    const guided = marks.every(m => m.kind === "trace");
-    const single = guided && marks.length === 1 ? marks[0] : undefined;
-    result = await repair(original, mask, { signal, onProgress, guided, darkBand: single?.darkBand, shadow: single?.shadow });
+    if (patch) {
+      // These deltas are relative to the decoded source, not an inpainted
+      // intermediate. Reuse the private canvas to avoid a full-size copy.
+      restoreCaption(patch, original);
+      onProgress(1);
+    } else {
+      mask = canvas(shot.width, shot.height);
+      drawMask(mask, marks);
+      const guided = marks.every((m) => m.kind === "trace");
+      const single = guided && marks.length === 1 ? marks[0] : undefined;
+      result = await repair(original, mask, {
+        signal,
+        onProgress,
+        guided,
+        darkBand: single?.darkBand,
+        shadow: single?.shadow,
+      });
+    }
     signal.throwIfAborted();
-    if (patch) restoreCaption(patch, original, result);
-    const out = await encode(result, "png");
+    const out = await encode(result ?? original, "png");
     signal.throwIfAborted();
     const past = marks === shot.marks ? shot.past : [shot.marks, ...shot.past].slice(0, 100);
     return { ...shot, marks, past, out, redo: [], downloaded: false };

@@ -323,11 +323,15 @@ export default function Workbench({ photos, active, update, choose, busy, error,
             d[0]-c[0] >= b[0]-a[0];
         }));
       if (ctl.signal.aborted) return;
+      // A rescue pass is only initiated by an explicit user scan. Respect
+      // the exclusions above, including prices and bottom captions.
+      if (!repeated.length && (!proposals.length ||
+        (candidates.length === 1 && extra.includes(candidates[0])))) {
+        const caption = await recoverCaption(pixels.original, shot.file, candidates[0], ctl.signal);
+        if (ctl.signal.aborted) return;
+        if (caption) candidates[0] = caption;
+      }
       if (candidates.length) {
-        if (!repeated.length && candidates.length === 1 && extra.includes(candidates[0])) {
-          candidates[0] = await recoverCaption(pixels.original, shot.file, candidates[0], ctl.signal);
-          if (ctl.signal.aborted) return;
-        }
         change(candidates);
         select("brush");
         note("Check the orange areas. Use Eraser to protect anything you want to keep.");
