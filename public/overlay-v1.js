@@ -149,11 +149,17 @@ function regions(heat, w, h, rgba) {
     }
     // A few strong responses on skylines and foliage can seed a search
     // for repeating motifs, but should not become standalone selections.
+    // Compact filled shapes are often hardware, rivets or perforations.
+    const compact =
+      stamp &&
+      Math.max(width, height) <= 80 &&
+      mask.reduce((sum, pixel) => sum + pixel, 0) > mask.length * 0.42;
     const repeatOnly =
-      strong < 490 &&
-      (strong < 225 ||
-        width < height * 1.94 ||
-        (width * height > 12000 && strong < 380));
+      compact ||
+      (strong < 490 &&
+        (strong < 225 ||
+          width < height * 1.94 ||
+          (width * height > 12000 && strong < 380)));
     if (solid && !repeatOnly)
       completeRim(mask, width, height, light, l, t, w, h);
     out.push({
