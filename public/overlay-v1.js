@@ -84,7 +84,10 @@ function regions(heat, w, h, rgba) {
         y = Math.floor(queue[j] / w) - t;
       mask[y * width + x] = 1;
     }
-    for (let j = 0; j < n; j++) {
+    // Do not let faint neighboring texture grow indefinitely along
+    // long labels. Rings need more room to close around their symbol.
+    const seeds = n;
+    for (let j = 0; j < n && (stamp || j < seeds || width < height * 6); j++) {
       const x = queue[j] % w,
         y = Math.floor(queue[j] / w);
       for (let v = Math.max(t, y - 3); v <= Math.min(b, y + 3); v++)
@@ -109,7 +112,7 @@ function regions(heat, w, h, rgba) {
     let brightness = 0,
       anchors = 0,
       chroma = 0;
-    if (solid)
+    if (solid || width > height * 3)
       for (let j = 0; j < n; j++)
         if (heat[queue[j]] > 2.5) {
           const k = queue[j] * 4;
@@ -124,18 +127,23 @@ function regions(heat, w, h, rgba) {
     }
 
     const floor =
-      solid && brightness > 160 && chroma < 94 ? brightness * 0.67 : 0;
+      solid && brightness > 160 && chroma < 94 ? brightness * 0.67 :
+      brightness > 195 && chroma < 45 ? brightness * 0.76 : 0;
     if (floor) mask.fill(0);
     // Small halo covers antialiasing at the original photo scale.
     for (let j = 0; j < n; j++) {
       const x = queue[j] % w,
         y = Math.floor(queue[j] / w);
-      if (floor && light(queue[j]) < floor && heat[queue[j]] < 1) continue;
+      if (floor && light(queue[j]) < floor && heat[queue[j]] < (solid ? 1 : 2.5)) continue;
       for (let v = Math.max(t, y - 1); v <= Math.min(b, y + 1); v++)
         for (let u = Math.max(l, x - 1); u <= Math.min(r, x + 1); u++)
           mask[(v - t) * width + u - l] = 1;
     }
-    out.push({ mask, width, height, left: l, top: t, score: strong });
+    // A few strong responses on skylines and foliage can seed a search
+    // for repeating motifs, but should not become standalone selections.
+    const repeatOnly = strong < 490 &&
+      (strong < 225 || width < height * 1.94 || (width * height > 12000 && strong < 380));
+    out.push({ mask, width, height, left: l, top: t, score: strong, repeatOnly });
   }
   // Smaller emblems near a corner may coexist with a larger central mark.
   function relativeFloor(o) {

@@ -1,6 +1,6 @@
 # Local overlay segmentation
-This site's original small CNN learns synthetic stroke masks over the six site photo assets in train.py. No customer images. Trained with PyTorch on Apple MPS, Python 3.12, Pillow, NumPy and macOS system fonts. Weights are embedded in the static WASM file. No Python runtime or remote inference is used by the site.
-To retrain from repository root, set OUT to a scratch directory and run python scripts/overlay/train.py. To compile with clang and wasm-ld run the following commands in that environment.
+This site's original small CNN learns synthetic stroke masks over site assets and optional additional backgrounds in train.py. No customer images. Trained with PyTorch on Apple MPS, Python 3.12, Pillow, NumPy and macOS system fonts. Weights are embedded in the static WASM file. No Python runtime or remote inference is used by the site.
+To retrain from repository root, set OUT to a scratch directory, set OVERLAY_BACKGROUNDS to a directory of clean WebP images (this release used five house, trap, coast, cat and dune-wide artwork files from the site portfolio) and run python scripts/overlay/train.py. To compile with clang and wasm-ld run the following commands in that environment.
 
     python -c "import numpy as np;print(','.join(map(str,np.fromfile('$OUT/w.bin','f').tolist())))" > "$OUT/weights.inc"
     clang --target=wasm32 -O3 -ffast-math -msimd128 -fno-builtin -I"$OUT" -c scripts/overlay/model.c -o "$OUT/m.o"

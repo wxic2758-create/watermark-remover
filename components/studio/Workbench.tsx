@@ -302,9 +302,25 @@ export default function Workbench({ photos, active, update, choose, busy, error,
       run({action:"scan", progress:.8, index:0, total:1});
       const repeated = await matchRepeats(pixels.original, extra, ctl.signal);
       // A verified repeating pattern replaces noisy single-instance proposals.
-      // Prefer full-resolution text contours over overlapping coarse masks.
-      const candidates = repeated.length ? repeated : [...lines, ...extra.filter(({points:[a,b]}) =>
-        !lines.some(({points:[c,d]}) => a[0]<d[0] && a[1]<d[1] && b[0]>c[0] && b[1]>c[1]))];
+      // Short captions near the bottom often contain prices or labels.
+      // Treat adjacent fragments as one line before deciding to abstain.
+      const proposals = [...lines, ...extra.filter(mark => !mark.repeatOnly)];
+      const safe = proposals.filter(({points:[a,b]}) => {
+        const width = b[0]-a[0], height = b[1]-a[1];
+        if (a[1]<.78 || height>.11 || width>.29 || width<height*1.25) return true;
+        return proposals.some(({points:[c,d]}) =>
+          Math.abs(c[1]+d[1]-a[1]-b[1]) < height &&
+          Math.max(a[0],c[0])-Math.min(b[0],d[0]) < .04 &&
+          Math.max(b[0],d[0])-Math.min(a[0],c[0]) > .29);
+      });
+      // A partial text trace must not hide a longer model prediction.
+      const candidates = repeated.length ? repeated : safe.filter(mark =>
+        !lines.includes(mark) || !extra.some(other => {
+          if (!safe.includes(other)) return false;
+          const [a,b] = mark.points, [c,d] = other.points;
+          return a[0]<d[0] && a[1]<d[1] && b[0]>c[0] && b[1]>c[1] &&
+            d[0]-c[0] >= b[0]-a[0];
+        }));
       if (ctl.signal.aborted) return;
       if (candidates.length) {
         change(candidates);

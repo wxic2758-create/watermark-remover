@@ -13,6 +13,7 @@ export type Stroke = {
   size: number;
   points: Coords[];
   trace?: Trace;
+  repeatOnly?: boolean;
 };
 export type Shot = {
   id: number;
@@ -547,6 +548,7 @@ export async function detectOverlay(source: HTMLCanvasElement, signal: AbortSign
   let worker: Worker | undefined;
   try {
     const g = preview.getContext("2d")!;
+    g.imageSmoothingQuality = "high";
     g.drawImage(source,0,0,w,h);
     const rgba = g.getImageData(0,0,w,h).data;
     worker = new Worker("/overlay-v1.js");
@@ -561,10 +563,10 @@ export async function detectOverlay(source: HTMLCanvasElement, signal: AbortSign
       const timeout = setTimeout(stop, 6000);
       signal.addEventListener("abort",stop,{once:true});
       job.onerror = stop;
-      job.onmessage = ({data}:MessageEvent<{mask:Uint8Array,width:number,height:number,left:number,top:number}[]>) => {
-        finish(data.map(({mask,width,height,left,top}) => toTrace(mask,width,height,[
+      job.onmessage = ({data}:MessageEvent<{mask:Uint8Array,width:number,height:number,left:number,top:number,repeatOnly?:boolean}[]>) => {
+        finish(data.map(({mask,width,height,left,top,repeatOnly}) => ({repeatOnly, ...toTrace(mask,width,height,[
           [left/w,top/h],[(left+width)/w,(top+height)/h],
-        ])));
+        ])})));
       };
       job.postMessage({rgba,w,h},[rgba.buffer]);
     });

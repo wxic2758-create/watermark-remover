@@ -90,6 +90,9 @@ async function run(browser, engine) {
     await button(price, "Find corner text").waitFor();
     assert(await button(price, "Remove").isDisabled());
     assert.equal(await button(price, "Download").count(), 0);
+    await price.getByRole("button", {name: /^(Find watermark|Review marks)$/}).tap();
+    await price.getByText(/No clear watermark/).waitFor();
+    assert(await button(price, "Remove").isDisabled());
     await price.close();
     const overlay = await open("/");
     const emblem = Buffer.from('<svg width="1280" height="960"><g opacity="0.47" transform="translate(1024,72)" stroke="white" stroke-width="7" fill="none"><circle cx="66" cy="66" r="60"/><path d="M25 81L50 43L68 69L80 50L110 92H24Z"/><circle cx="68" cy="31" r="6"/></g></svg>');

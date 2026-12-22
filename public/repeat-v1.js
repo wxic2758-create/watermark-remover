@@ -30,6 +30,13 @@ function repeated(data, W, H, boxes, w, h) {
       o.width < w * 0.48 &&
       o.height < h * 0.42,
   );
+  // Prefer the most common footprint. A high-scoring box can include
+  // background detail or merge two marks and be a poor template.
+  const peers = o => order.filter(q =>
+    Math.abs(o.width - q.width) <= o.width * .18 &&
+    Math.abs(o.height - q.height) <= o.height * .12).length;
+  const cluster = order.find(o => peers(o) >= 3);
+  if (cluster) order.unshift(...order.splice(order.indexOf(cluster), 1));
   function find(a, b, features, step, limit, threshold) {
     // Evenly sample the model's high contrast contours for a coarse pass.
     const points = [],
@@ -212,6 +219,29 @@ function repeated(data, W, H, boxes, w, h) {
           const m = i + j * a + k;
           if (prob[m] > 0.045) mask[m] = 1;
         }
+    }
+    // When the same antialiased outline is observed on many textured
+    // backgrounds, the low quantile can miss its fringe. Extend by at
+    // most one pixel where the aligned copies have a noisy backdrop.
+    if (full.length >= 5) {
+      let texture = 0, samples = 0;
+      for (const p of full) {
+        for (let y = 2; y < b - 2; y += 4)
+          for (let x = 2; x < a - 2; x += 4) {
+            if (mask[y * a + x]) continue;
+            const k = (p.y + y) * W + p.x + x;
+            texture += Math.min(40, Math.abs(dark[k - 1] - dark[k + 1]));
+            samples++;
+          }
+      }
+      if (texture > samples * 12) {
+        const core = mask.slice();
+        for (let y = 1; y < b - 1; y++)
+          for (let x = 1; x < a - 1; x++) {
+            const k = y * a + x;
+            if (core[k - 1] || core[k + 1] || core[k - a] || core[k + a]) mask[k] = 1;
+          }
+      }
     }
     const ink = mask.reduce((sum, v) => sum + v, 0);
     if (ink < 90 || ink > a * b * 0.46 || ink * found.length > W * H * 0.15)
