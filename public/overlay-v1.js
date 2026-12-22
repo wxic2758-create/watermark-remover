@@ -127,23 +127,44 @@ function regions(heat, w, h, rgba) {
     }
 
     const floor =
-      solid && brightness > 160 && chroma < 94 ? brightness * 0.67 :
-      brightness > 195 && chroma < 45 ? brightness * 0.76 : 0;
+      solid && brightness > 160 && chroma < 94
+        ? brightness * 0.67
+        : brightness > 195 && chroma < 45
+          ? brightness * 0.76
+          : 0;
     if (floor) mask.fill(0);
     // Small halo covers antialiasing at the original photo scale.
     for (let j = 0; j < n; j++) {
       const x = queue[j] % w,
         y = Math.floor(queue[j] / w);
-      if (floor && light(queue[j]) < floor && heat[queue[j]] < (solid ? 1 : 2.5)) continue;
+      if (
+        floor &&
+        light(queue[j]) < floor &&
+        heat[queue[j]] < (solid ? 1 : 2.5)
+      )
+        continue;
       for (let v = Math.max(t, y - 1); v <= Math.min(b, y + 1); v++)
         for (let u = Math.max(l, x - 1); u <= Math.min(r, x + 1); u++)
           mask[(v - t) * width + u - l] = 1;
     }
     // A few strong responses on skylines and foliage can seed a search
     // for repeating motifs, but should not become standalone selections.
-    const repeatOnly = strong < 490 &&
-      (strong < 225 || width < height * 1.94 || (width * height > 12000 && strong < 380));
-    out.push({ mask, width, height, left: l, top: t, score: strong, repeatOnly });
+    const repeatOnly =
+      strong < 490 &&
+      (strong < 225 ||
+        width < height * 1.94 ||
+        (width * height > 12000 && strong < 380));
+    if (solid && !repeatOnly)
+      completeRim(mask, width, height, light, l, t, w, h);
+    out.push({
+      mask,
+      width,
+      height,
+      left: l,
+      top: t,
+      score: strong,
+      repeatOnly,
+    });
   }
   // Smaller emblems near a corner may coexist with a larger central mark.
   function relativeFloor(o) {
@@ -173,4 +194,77 @@ function regions(heat, w, h, rgba) {
             )),
     )
     .slice(0, 6);
+}
+
+// A translucent stamp can lose parts of its rim where the background
+// changes. Require a consistent light ridge around most of a circle,
+// with support in every quadrant, before completing a broken arc.
+function completeRim(mask, width, height, light, left, top, stride, rows) {
+  const size = Math.min(width, height);
+  if (size < 52 || Math.max(width, height) > 220) return;
+  const rays = Array.from({ length: 64 }, (_, i) => {
+    const a = (Math.PI * i) / 32;
+    return [Math.cos(a), Math.sin(a)];
+  });
+  const at = (x, y) =>
+    light((top + Math.round(y)) * stride + left + Math.round(x));
+  let score = 0,
+    rim;
+  function test(x, y, r) {
+    if (
+      Math.min(x, y, width - 1 - x, height - 1 - y) < r + 2 ||
+      Math.min(left + x, top + y, stride - left - x - 1, rows - top - y - 1) <
+        r + 4
+    )
+      return;
+    let sum = 0,
+      support = 0,
+      hits = 0;
+    for (let i = 0; i < 64; i++) {
+      const [dx, dy] = rays[i];
+      const a = x + r * dx,
+        b = y + r * dy;
+      const contrast =
+        at(a, b) -
+        Math.max(at(a - 4 * dx, b - 4 * dy), at(a + 4 * dx, b + 4 * dy));
+      if (contrast > 18) {
+        hits++;
+        sum += Math.min(85, contrast);
+        if (mask[Math.round(b) * width + Math.round(a)]) support++;
+      }
+      if (i % 16 === 15) {
+        if (hits < 8) return;
+        hits = 0;
+      }
+    }
+    if (support >= 25 && sum > Math.max(score, 64 * 27)) {
+      score = sum;
+      rim = { x, y, r };
+    }
+  }
+  for (let r = Math.floor(size * 0.23); r < size * 0.47; r += 2)
+    for (let y = r + 4; y < height - r - 4; y += 2)
+      for (let x = r + 4; x < width - r - 4; x += 2) test(x, y, r);
+  if (!rim) return;
+  const { x, y, r } = rim;
+  for (let cy = y - 2; cy <= y + 2; cy += 0.5)
+    for (let cx = x - 2; cx <= x + 2; cx += 0.5)
+      for (let radius = r - 2; radius <= r + 2; radius += 0.5)
+        test(cx, cy, radius);
+  const primary = rim;
+  const radii = [primary.r];
+  score = 0;
+  for (
+    let radius = Math.max(10, primary.r * 0.6);
+    radius <= primary.r * 1.45;
+    radius += 0.5
+  )
+    if (Math.abs(radius - primary.r) > 6) test(primary.x, primary.y, radius);
+  if (score > 0) radii.push(rim.r);
+  for (let j = 0; j < height; j++)
+    for (let i = 0; i < width; i++) {
+      const distance = Math.hypot(i - primary.x, j - primary.y);
+      if (radii.some((radius) => Math.abs(distance - radius) < 4.2))
+        mask[j * width + i] = 1;
+    }
 }
