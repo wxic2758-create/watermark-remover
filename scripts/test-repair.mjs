@@ -520,7 +520,7 @@ try {
 } finally {
   server.close();
 }
-// Cross a straight two-tone edge with a diagonal opaque stroke. Neither
+// Cross a straight two-tone edge with a diagonal stroke at two opacities. Neither
 // side of the reconstructed edge should inherit pixels from the other.
 for (const slope of [0, 1, -1]) {
   const width = 160,
@@ -535,7 +535,7 @@ for (const slope of [0, 1, -1]) {
       data.set(light ? [205, 225, 245, 255] : [28, 45, 50, 255], p * 4);
     }
   const clean = data.slice();
-  for (let p = 0; p < mask.length; p++) if (mask[p]) data.set([246, 240, 255, 255], p * 4);
+  for (let p = 0; p < mask.length; p++) if (mask[p]) data.set(p < width * 78 ? [246, 240, 255, 255] : [134, 142, 144, 255], p * 4);
   await native.fill({ data, mask, width, height, spanX: 50, spanY: 90, guided: true }, () => {});
   let crossed = 0,
     rough = 0;

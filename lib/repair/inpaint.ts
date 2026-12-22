@@ -1161,7 +1161,6 @@ export async function fill(
   }
   if (!count || (!hasAlpha && gradientFill(data, mask, width))) return;
   const guided = region.guided && !hasAlpha && count <= 160000 && mask.length <= 3000000;
-  const original = guided ? data.slice() : undefined;
   // Work in premultiplied color when there is transparency. This avoids
   // interpolating transparent black into light opaque edges.
   if (hasAlpha) {
@@ -1207,7 +1206,7 @@ export async function fill(
   // Preserve manual brush repairs and alpha handling. Bound the extra
   // full-resolution pass on large photos, especially on the UI fallback.
   if (guided && !texturedBoundary(data, mask, width, height)) {
-    refineStrokes(data, mask, width, height, original);
+    refineStrokes(data, mask, width, height);
   }
   if (hasAlpha) {
     for (let i = 0; i < mask.length; i++) {
@@ -1352,7 +1351,7 @@ const axes = [
   [1, 2],
   [-1, 2],
 ];
-function refineStrokes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number, original?: Uint8ClampedArray) {
+function refineStrokes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
   function distance(i: number, j: number) {
     return (
       (Math.abs(data[i] - data[j]) + 2 * Math.abs(data[i + 1] - data[j + 1]) + Math.abs(data[i + 2] - data[j + 2])) / 4
@@ -1413,38 +1412,6 @@ function refineStrokes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: 
     data[i + 2] += mix * (b / weight - data[i + 2]);
   }
   limitSpikes(data, mask, w, h);
-  if (!original) return;
-  let count = 0,
-    white = 0;
-  for (let p = 0; p < mask.length; p++) {
-    if (!mask[p]) continue;
-    const j = p * 4;
-    count++;
-    if (
-      Math.min(original[j], original[j + 1], original[j + 2]) > 205 &&
-      Math.max(original[j], original[j + 1], original[j + 2]) -
-        Math.min(original[j], original[j + 1], original[j + 2]) <
-        32 &&
-      original[j + 1] - data[j + 1] > 35
-    )
-      white++;
-  }
-  // For predominantly bright, neutral lettering, preserve dark details
-  // in the margin. Keep the immediate halo to avoid exposing antialiasing.
-  if (white < count * 0.2) return;
-  for (let p = 0; p < mask.length; p++) {
-    if (!mask[p]) continue;
-    let peak = 0;
-    const x = p % w,
-      y = Math.floor(p / w);
-    for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++)
-      for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {
-        const j = (v * w + u) * 4;
-        peak = Math.max(peak, Math.min(original[j], original[j + 1], original[j + 2]));
-      }
-    const mix = Math.min(1, Math.max(0, (195 - peak) / 48));
-    for (let i = 4 * p; i < 4 * p + 3; i++) data[i] += mix * (original[i] - data[i]);
-  }
 }
 
 // Restrict isolated salt-and-pepper artifacts without flattening an edge.
