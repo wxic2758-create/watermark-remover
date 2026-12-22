@@ -22,6 +22,7 @@ try {
   test.unapprovedWebsite = true;
   const concurrent = await Promise.all(Array.from({ length: 3 }, () => request('checkout', { token: owner })));
   assert(concurrent.every((response) => response.status === 200));
+  assert.equal((await request('checkout', { token: owner, body: '' })).status, 200);
   assert.equal(test.checkoutCount, 1);
   const offer = await status(owner);
   assert.match(offer.checkoutUrl, /^https:\/\/checkout\.waffo\.ai\/.*\?test=true$/);

@@ -80,7 +80,10 @@ async function start(config, token, request) {
   if (!token) return json(409, { error: 'session_required' });
   let choice = 'week';
   if (request.body) {
-    try { choice = JSON.parse(new TextDecoder().decode(await bytes(request, 256))).plan; }
+    try {
+      const input = await bytes(request, 256);
+      if (input.length) choice = JSON.parse(new TextDecoder().decode(input)).plan;
+    }
     catch { return json(400, { error: 'invalid_plan' }); }
   }
   const plan = config.catalog.find((entry) => entry.id === choice);
