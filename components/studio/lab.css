@@ -323,3 +323,23 @@
   }
 }
 .lab-scene .lab-try{margin-top:8px;min-height:40px;font-size:14px;color:var(--deep)}
+.wm-tests {
+  padding-bottom: 34px;
+  margin-bottom: 34px;
+  border-bottom: 1px solid var(--lab-line);
+}
+#watermark-tests { scroll-margin-top: 110px; }
+.wm-tests h3 { font-size: 21px; margin: 24px 0 12px; letter-spacing: -.025em; }
+.wm-tests p + p { margin-top: 12px; }
+.test-example { padding:15px 0; border-bottom:1px solid var(--lab-line); }
+.test-example summary { cursor:pointer; font-weight:650; color:var(--lab-accent); font-size:17px; }
+.test-example[open] summary { margin-bottom:12px; }
+.wm-tests strong { color: var(--lab-ink); font-size: 15px; }
+.wm-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-bottom: 12px; }
+.wm-pair figure { position: relative; }
+.wm-pair img { width: 100%; height: auto; display:block; border-radius: 12px; }
+.wm-pair figcaption { position: absolute; left: 9px; top: 9px; padding:4px 9px; border-radius:6px; background:#191917db; color:#fff; font-size:13px; font-weight:600; }
+@media(max-width: 630px) {
+  .wm-pair { grid-template-columns: minmax(0,1fr); gap: 9px; }
+  .wm-tests strong { font-size: 14px; }
+}

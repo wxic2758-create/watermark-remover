@@ -1,3 +1,4 @@
+import { trialSummary, trialQuality, trialLimits } from "@/lib/watermark-tests";
 import { absoluteSiteUrl, siteConfig } from "@/lib/site-config";
 import { loadPageContent } from "@/lib/content-loader";
 import lab from "@/lib/repair-lab.json";
@@ -21,7 +22,11 @@ export async function GET() {
       }
       if (route.contentKey === "lab") {
         lines.push(
-          "### Measurements",
+          "### Watermark tests in desktop Chrome, December 22, 2026",
+          trialSummary, trialQuality, trialLimits,
+          "[Data and limitations](" + link + "#watermark-tests)",
+          "",
+          "### Date stamp measurements",
           "",
           "We added a date to four " +
             lab.width +

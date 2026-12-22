@@ -270,12 +270,13 @@ export function Hero({
         <div className="hero-copy">
           <h1>
             <span>
-              Remove
+              Free Watermark
               <Bursts />
             </span>{" "}
-            <em>watermarks</em>
+            <em>Remover</em>
           </h1>
           <p className="intro">{t.intro}</p>
+          <p className="free-terms">No uploads <span>·</span> No sign-up <span>·</span> No daily limit</p>
           <div className="picker">
             <PhotoPicker busy={busy} hero />
             <div className="drop-copy">

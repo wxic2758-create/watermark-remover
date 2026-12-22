@@ -34,6 +34,7 @@ import {
 import { archive, fileName, type Format } from "@/lib/repair";
 import { copy as t } from "@/lib/ui-strings";
 import { CanvasStage, type View } from "./CanvasStage";
+import { Inspection } from "./Inspection";
 import { Modal } from "./Modal";
 import { BatchReview, type BatchPlan } from "./BatchReview";
 import { LabScore } from "./LabScore";
@@ -41,6 +42,7 @@ import { ShareDialog, saveBlob } from "./Share";
 import {
   readSelection,
   selectionKey,
+  cleanEdges,
   runShot,
   exportFile,
   errorText,
@@ -72,7 +74,7 @@ type Props = {
   say: (message: string) => void;
   operating: RefObject<boolean>;
 };
-type Popup = "share" | "discard" | "all" | "delete" | "save" | "load" | "saved" | null;
+type Popup = "inspect" | "share" | "discard" | "all" | "delete" | "save" | "load" | "saved" | null;
 type Pixels = { original: HTMLCanvasElement; result?: HTMLCanvasElement };
 interface Job {
   action: "batch" | "single" | "export" | "scan";
@@ -172,6 +174,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
   const blocked = busy || !!job;
   const batch = photos.length > 1;
   const ready = photos.filter((p) => p.out);
+  const flagged = photos.flatMap((p,i) => p.out && p.detail?.risk && !p.beforeTouchUp ? [i] : []);
   const hasChanges = (p: Shot) =>
     !p.downloaded && (!!p.out || (!!p.edited && (p.marks.length > 0 || p.redo.length > 0)));
   const dirty = photos.some(hasChanges);
@@ -259,7 +262,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     reset();
     setView("paint");
     adjusting(false);
-    patch({ automatic: false, marks: next, past: previous, redo: future, out: undefined, downloaded: false, edited: true });
+    patch({ automatic: false, marks: next, past: previous, redo: future, out: undefined, detail: undefined, beforeTouchUp: undefined, downloaded: false, edited: true });
   };
   const undo = () => {
     if (past.length) change(past[0], past.slice(1), [marks, ...redo]);
@@ -498,14 +501,14 @@ export default function Workbench({ photos, active, update, choose, busy, error,
     void apply();
   });
 
-  async function apply(plan?: BatchPlan) {
+  async function apply(plan?: BatchPlan, touchUp = false) {
     if (operating.current || busy || !marks.length) return;
     reset();
     open(null);
     const ctl = new AbortController();
     operating.current = true;
     const mode = plan ? 'batch' : shot.sample ? 'sample' : 'local';
-    conversion('task_start', {mode, count:plan ? plan.filter(Boolean).length : 1});
+    if (!touchUp) conversion('task_start', {mode, count:plan ? plan.filter(Boolean).length : 1});
     controller.current = ctl;
     const tasks = plan
       ? plan.flatMap((selection, index) => (selection ? [{ selection, index }] : []))
@@ -517,19 +520,20 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         const report = (n: number) =>
           run({ action, index: i, progress: (i + n) / tasks.length, total: tasks.length });
         report(0);
-        completed[p.index] = await runShot(photos[p.index], p.selection, ctl.signal, report);
+        completed[p.index] = touchUp ? await cleanEdges(photos[p.index],ctl.signal) : await runShot(photos[p.index], p.selection, ctl.signal, report);
       }
       ctl.signal.throwIfAborted();
       update(completed, active);
       setView("after");
       adjusting(false);
+      if (touchUp) return;
       track(plan ? "batch_done" : "repair_done");
       conversion('task_complete', {mode, count:tasks.length});
     } catch (err) {
       if (ctl.signal.aborted) {
         track("repair_cancel");
         note("Cancelled. Your previous edits are safe.");
-      } else { conversion("task_error", {mode}); say(errorText(err)); }
+      } else { if (!touchUp) conversion("task_error", {mode}); say(errorText(err)); }
     } finally {
       operating.current = false;
       controller.current = null;
@@ -603,7 +607,9 @@ export default function Workbench({ photos, active, update, choose, busy, error,
           <ArrowLeft size={18} /> <span>Back</span>
         </button>
         <div className="file-meta">
-          <strong data-clarity-mask="true" title={shot.name}>{shot.name}</strong>
+          <strong data-clarity-mask="true" title={shot.name}>
+            {shot.name}
+          </strong>
           <span>
             {width} × {height} px
           </span>
@@ -643,18 +649,34 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                     disabled={blocked}
                     aria-current={i === active}
                     aria-label={"Photo " + (i + 1) + (p.out ? ", repaired" : "")}
+                    title={flagged.includes(i) ? "Check repair details" : undefined}
                     data-repaired-file={p.out ? "true" : undefined}
                     onClick={() => jump(i)}
                   >
                     <img data-clarity-mask="true" src={p.thumb} width="64" height="52" alt="" />
                     {p.out ? (
-                      <i>
-                        <Check size={13} strokeWidth={3} />
+                      <i className={flagged.includes(i) ? "inspect-flag" : undefined}>
+                        {flagged.includes(i) ? "!" : <Check size={13} strokeWidth={3} />}
                       </i>
                     ) : null}
                   </button>
                 ))}
               </div>
+              {flagged.length > 0 && (
+                <button
+                  type="button"
+                  className="flag-count"
+                  disabled={blocked || (!pair && flagged.includes(active))}
+                  title="View photos to check"
+                  onClick={() => {
+                    const index = flagged.find((i) => i > active) ?? flagged[0];
+                    if (index === active && pair) open("inspect");
+                    else jump(index);
+                  }}
+                >
+                  Check {flagged.length}
+                </button>
+              )}
               <span>
                 {active + 1} / {photos.length}
               </span>
@@ -673,7 +695,17 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         </div>
         <div className="tools-panel">
           <div className="panel-name">
-            <h2>{done ? (shot.automatic ? "Auto preview" : "Review your photo") : shot.dateHint && !shot.edited ? (marks.length ? "Check the date selection" : "Mark the date manually") : "Select the mark"}</h2>
+            <h2>
+              {done
+                ? shot.automatic
+                  ? "Auto preview"
+                  : "Review your photo"
+                : shot.dateHint && !shot.edited
+                  ? marks.length
+                    ? "Check the date selection"
+                    : "Mark the date manually"
+                  : "Select the mark"}
+            </h2>
             {done && (
               <button
                 type="button"
@@ -776,24 +808,32 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                   Trace text in box
                 </button>
               )}
-              {!last && width >= 144 && height >= 96 && <div className="scan-links">
-              {!batch && (
-                <button className="text-link trace-text" type="button" disabled={blocked || !pixels}
-                  onClick={scan} title="Look for faint text, repeated marks and logos">
-                  <Scan size={17} /> {suggested === shot.id && !shot.edited ? "Review marks" : "Find watermark"}
-                </button>
+              {!last && width >= 144 && height >= 96 && (
+                <div className="scan-links">
+                  {!batch && (
+                    <button
+                      className="text-link trace-text"
+                      type="button"
+                      disabled={blocked || !pixels}
+                      onClick={scan}
+                      title="Look for faint text, repeated marks and logos"
+                    >
+                      <Scan size={17} />{" "}
+                      {suggested === shot.id && !shot.edited ? "Review marks" : "Find watermark"}
+                    </button>
+                  )}
+                  <button
+                    className="text-link trace-text"
+                    type="button"
+                    disabled={blocked || !pixels}
+                    onClick={suggest}
+                    title="Look for a date or high-contrast text near the four corners"
+                  >
+                    <ScanText size={17} />
+                    Find corner text
+                  </button>
+                </div>
               )}
-                <button
-                  className="text-link trace-text"
-                  type="button"
-                  disabled={blocked || !pixels}
-                  onClick={suggest}
-                  title="Look for a date or high-contrast text near the four corners"
-                >
-                  <ScanText size={17} />
-                  Find corner text
-                </button>
-              </div>}
               {tool === "rect" && !last && !notice && (
                 <p className="help-tip">
                   <Info size={16} />
@@ -833,27 +873,62 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                 ))}
               </div>
               {shot.automatic && (
-                <button className="text-link" disabled={blocked} onClick={() => {
-                  track("auto_undo");
-                  change([], [], [marks]);
-                }}>
+                <button
+                  className="text-link"
+                  disabled={blocked}
+                  onClick={() => {
+                    track("auto_undo");
+                    change([], [], [marks]);
+                  }}
+                >
                   <Undo2 size={17} /> Undo auto removal
                 </button>
               )}
               {shot.lab && pair && <LabScore sample={shot.lab} pair={pair} />}
-              <button
-                className="text-link"
-                onClick={() => {
-                  reset();
-                  if (shot.automatic) patch({ automatic: false });
-                  adjusting(true);
-                  setView("paint");
-                }}
-                disabled={blocked}
-              >
-                <Brush size={17} />
-                Edit selection
-              </button>
+              <div className="detail-links">
+                {shot.detail && (
+                  <>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => open("inspect")}
+                      disabled={blocked || !pair}
+                    >
+                      <Scan size={16} />{" "}
+                      {flagged.includes(active)
+                        ? shot.detail.risk === "fringe"
+                          ? "Check edges"
+                          : "Check texture"
+                        : "Inspect details"}
+                    </button>
+                    {shot.beforeTouchUp && (
+                      <button
+                        className="text-link"
+                        disabled={blocked}
+                        onClick={() => {
+                          patch({ out: shot.beforeTouchUp, beforeTouchUp: undefined, downloaded: false });
+                          setView("after");
+                        }}
+                      >
+                        <Undo2 size={16} /> Undo touch-up
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  className="text-link"
+                  onClick={() => {
+                    reset();
+                    if (shot.automatic) patch({ automatic: false });
+                    adjusting(true);
+                    setView("paint");
+                  }}
+                  disabled={blocked}
+                >
+                  <Brush size={17} />
+                  Edit selection
+                </button>
+              </div>
             </div>
           )}
           {(done || (batch && ready.length > 0)) && (
@@ -873,16 +948,22 @@ export default function Workbench({ photos, active, update, choose, busy, error,
               {format === "jpeg" && <small>Transparency will be white.</small>}
             </div>
           )}
-          <div className={"tool-actions"+(done && batch && ready.length < photos.length ? " partial-batch" : "")}>
+          <div
+            className={
+              "tool-actions" + (done && batch && ready.length < photos.length ? " partial-batch" : "")
+            }
+          >
             {job ? (
               <div className="processing" role="status">
                 <div>
                   <LoaderCircle className="spin" size={18} />
-                  {job.action === "scan" ? "Finding watermarks…" : job.action === "export"
-                    ? t.working
-                    : job.action === "batch"
-                      ? "Repairing " + (job.index + 1) + " / " + job.total
-                      : t.repairing}
+                  {job.action === "scan"
+                    ? "Finding watermarks…"
+                    : job.action === "export"
+                      ? t.working
+                      : job.action === "batch"
+                        ? "Repairing " + (job.index + 1) + " / " + job.total
+                        : t.repairing}
                   <button
                     type="button"
                     className="icon-button"
@@ -927,7 +1008,8 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                 {batch && ready.length > 0 && (
                   <button type="button" className="button dark" disabled={blocked} onClick={() => save(true)}>
                     <FileArchive />
-                    {t.zip} ({ready.length}{ready.length < photos.length ? "/"+photos.length : ""})
+                    {t.zip} ({ready.length}
+                    {ready.length < photos.length ? "/" + photos.length : ""})
                   </button>
                 )}
                 {batch && ready.length > 0 && ready.length < photos.length && (
@@ -994,6 +1076,16 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         <ShieldCheck size={16} />
         {t.localSub}. Only edit images you have permission to change.
       </p>
+      {popup === "inspect" && pair && shot.detail && (
+        <Inspection
+          pair={pair}
+          detail={shot.detail}
+          close={() => open(null)}
+          apply={
+            !shot.beforeTouchUp && shot.detail.points.length ? () => void apply(undefined, true) : undefined
+          }
+        />
+      )}
       {popup === "share" && <ShareDialog close={() => open(null)} pair={pair} sample={shot.sample} />}
       {popup === "saved" && (
         <div className="save-note" role="status">
@@ -1024,7 +1116,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
           apply={(plan) => void apply(plan)}
         />
       )}
-      {popup && popup !== "share" && popup !== "saved" && popup !== "all" && (
+      {popup && popup !== "inspect" && popup !== "share" && popup !== "saved" && popup !== "all" && (
         <Modal label={actionLabel} close={() => open(null)}>
           <h2>{popup === "discard" || popup === "delete" ? t.leave : actionLabel + "?"}</h2>
           <p>

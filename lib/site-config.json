@@ -1,6 +1,6 @@
 {
   "title": "WatermarkRemoverNow",
-  "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
+  "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
   "brandName": "WatermarkRemoverNow",
   "domain": "watermarkremovernow.com",
   "analyticsTags": {
@@ -13,7 +13,7 @@
       "path": "/",
       "contentKey": "home",
       "title": "Free Watermark Remover for Photos | WatermarkRemoverNow",
-      "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
+      "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
       "index": true,
       "canonical": "/",
       "navLabel": "Photo editor",
@@ -22,7 +22,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-12"
+      "lastModified": "2026-12-22"
     },
     {
       "path": "/batch-watermark-remover/",
@@ -37,7 +37,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-12"
+      "lastModified": "2026-12-22"
     },
     {
       "path": "/remove-date-stamp/",
@@ -52,13 +52,13 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-12"
+      "lastModified": "2026-12-22"
     },
     {
       "path": "/repair-lab/",
       "contentKey": "lab",
-      "title": "Photo Repair Lab | Tested Textures and Pixel Changes",
-      "description": "Compare repairs against known originals. Inspect pixel changes inside and outside a selection and see why texture and edges affect watermark removal.",
+      "title": "Watermark Removal Tests | Full-Size Results & Limitations",
+      "description": "See which marks were missed in 76 watermarked images and 32 controls. Inspect real crops, download measurements and compare date repairs on four textures.",
       "index": true,
       "canonical": "/repair-lab/",
       "navLabel": "Repair lab",
@@ -67,7 +67,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-12"
+      "lastModified": "2026-12-22"
     },
     {
       "path": "/spot-the-stamp/",
@@ -97,7 +97,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-12"
+      "lastModified": "2026-12-22"
     },
     {
       "path": "/about/",

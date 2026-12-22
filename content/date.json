@@ -34,6 +34,11 @@
       "id": "more",
       "title": "One trip, many photos",
       "body": "For several pictures from the same camera, group horizontal and vertical frames separately. Save the first selection, then apply it to a matching set. Check every result before sharing."
+    },
+    {
+      "id": "inspect",
+      "title": "Check the repair up close",
+      "body": "Use Inspect details to compare the repaired area with the original. Try Clean edges if a thin outline is flagged, or edit the selection to follow missed digits. Check the full photo before saving."
     }
   ],
   "schema": {

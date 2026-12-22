@@ -330,7 +330,7 @@ button svg {
   min-height: 46px;
 }
 .hero h1 {
-  font-size: clamp(55px, 6.35vw, 85px);
+  font-size: clamp(39px, 5.06vw, 66px);
   line-height: 1.025;
   letter-spacing: -0.069em;
   font-weight: 800;
@@ -342,6 +342,13 @@ button svg {
   width: max-content;
   position: relative;
 }
+.free-terms {
+  font-size: clamp(13px, 1.06vw, 15px);
+  font-weight: 600;
+  margin-top: 12px;
+  color: #554f47;
+}
+.free-terms span { margin-inline: .22em; color: var(--deep); }
 .hero h1 em {
   color: var(--accent);
   font-style: normal;
@@ -722,7 +729,7 @@ kbd:first-child {
     height: 34px;
   }
   .hero h1 {
-    font-size: 6.8vw;
+    font-size: 5.22vw;
   }
   .hero .hero-action {
     padding-inline: 25px;
@@ -873,7 +880,7 @@ kbd:first-child {
     text-align: center;
   }
   .hero h1 {
-    font-size: clamp(46px, 14.1vw, 72px);
+    font-size: clamp(32px, 11.35vw, 62px);
     text-align: center;
     width: auto;
     line-height: 1.01;
@@ -984,7 +991,7 @@ kbd:first-child {
     font-size: 15px;
   }
   .hero h1 {
-    font-size: 44px;
+    font-size: 11vw;
   }
   .thumb img {
     width: 40px;

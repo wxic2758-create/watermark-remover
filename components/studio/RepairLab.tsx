@@ -1,3 +1,4 @@
+import { WatermarkTests } from "./WatermarkTests";
 import { ArrowUpRight, Download, Scan, ZoomIn } from "lucide-react";
 import lab from "@/lib/repair-lab.json";
 
@@ -102,6 +103,8 @@ export default function RepairLab() {
   );
   return (
     <div className="lab-report">
+      <WatermarkTests />
+      <h2>Two ways to remove a date stamp</h2>
       <div className="lab-finding">
         <Scan size={24} aria-hidden="true" />
         <p>
@@ -116,7 +119,7 @@ export default function RepairLab() {
           across {trials} repairs before export.
         </p>
       </div>
-      <h2>Compare the repairs</h2>
+      <h2>Compare the date repairs</h2>
       <p>
         The numbers show the average color error under the date and shadow.
         Lower scores mean a closer match to the original, from 0 to 255. Use 2×

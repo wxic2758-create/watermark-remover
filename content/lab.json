@@ -1,15 +1,15 @@
 {
-  "title": "Photo Repair Lab | Tested Textures and Pixel Changes",
-  "description": "Compare repairs against known originals. Inspect pixel changes inside and outside a selection and see why texture and edges affect watermark removal.",
+  "title": "Watermark Removal Tests | Full-Size Results & Limitations",
+  "description": "See which marks were missed in 76 watermarked images and 32 controls. Inspect real crops, download measurements and compare date repairs on four textures.",
   "h1": "Where does a repair work best?",
-  "heroText": "We added the same date stamp to different backgrounds, repaired it in the editor’s local engine and compared the results with the unmarked images.",
+  "heroText": "Compare repairs with clean originals. See where faint lettering survives, how texture affects the result and why a tight selection helps.",
   "ctas": [],
   "sections": [],
   "schema": {
     "@context": "https://schema.org",
     "@type": "Dataset",
     "@id": "https://watermarkremovernow.com/repair-lab/#data",
-    "name": "Photo repair error by background texture and mask shape",
+    "name": "Watermark selection coverage, removal error and photo texture tests",
     "url": "https://watermarkremovernow.com/repair-lab/",
     "creator": {
       "@type": "Organization",
@@ -18,14 +18,16 @@
       "url": "https://watermarkremovernow.com/"
     },
     "inLanguage": "en",
-    "description": "Eight local repairs on four AI-generated images with an added date stamp. The CSV records RGB mean absolute error on known stamp pixels and all selected pixels, plus the number of pixels changed outside the mask.",
+    "description": "See which marks were missed in 76 watermarked images and 32 controls. Inspect real crops, download measurements and compare date repairs on four textures.",
     "variableMeasured": [
+      "Watermark mask coverage and selection precision",
+      "Mean absolute RGB error reduction within the labeled watermark",
       "Mean absolute RGB error on date pixels",
       "Mean absolute RGB error across the selected region",
       "Pixels modified outside the selected region"
     ],
     "isAccessibleForFree": true,
-    "measurementTechnique": "Absolute channel differences between repaired crops and known unmarked originals, on a scale of 0 to 255.",
+    "measurementTechnique": "Compare selection and labeled pixels. Measure absolute RGB differences from clean references on a scale of 0 to 255 before and after repair.",
     "distribution": [
       {
         "@type": "DataDownload",
@@ -38,6 +40,12 @@
         "encodingFormat": "application/zip",
         "contentUrl": "https://watermarkremovernow.com/lab/repair-test.zip",
         "name": "Sample images and masks"
+      },
+      {
+        "@type": "DataDownload",
+        "encodingFormat": "text/csv",
+        "contentUrl": "https://watermarkremovernow.com/lab/watermark-tests.csv",
+        "name": "Watermark selection and removal trials"
       }
     ]
   },

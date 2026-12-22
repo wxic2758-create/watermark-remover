@@ -17,6 +17,7 @@ export function GET() {
     "## Supporting material",
     "",
     "- " + mention("Full text and measurements", "/llms-full.txt"),
+    "- " + mention("Watermark coverage and error (CSV)", "/lab/watermark-tests.csv"),
     "- " + mention("Repair test results (CSV)", "/lab/metrics.csv"),
     "- " + mention("Photo crops and masks (ZIP)", "/lab/repair-test.zip"),
     "",

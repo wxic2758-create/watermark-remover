@@ -34,6 +34,11 @@
       "id": "limits",
       "title": "Files and limits",
       "body": "Open JPG, PNG, WebP and, in compatible browsers, still AVIF. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on the longest side. On smaller devices, try fewer photos at a time."
+    },
+    {
+      "id": "inspect",
+      "title": "Check the repair up close",
+      "body": "Review flagged photos in the filmstrip first. Open Inspect details to check edges against the original. If a touch-up softens real detail, undo it before downloading the ZIP. Unflagged photos can still need a manual check."
     }
   ],
   "faq": [

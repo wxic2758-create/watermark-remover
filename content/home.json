@@ -1,8 +1,8 @@
 {
   "title": "Free Watermark Remover for Photos | WatermarkRemoverNow",
-  "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
-  "h1": "Remove watermarks",
-  "heroText": "Auto-remove clear dates or find faint text and logos. Free, with no uploads.",
+  "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
+  "h1": "Free Watermark Remover",
+  "heroText": "Remove text, logos and dates on your device. Download at the original size for free.",
   "ctas": [],
   "sections": [
     {
@@ -20,19 +20,19 @@
         },
         {
           "title": "Review and save",
-          "body": "Select Remove and open Compare. Drag the divider, inspect the change map and download a full-size copy."
+          "body": "Select Remove, then Inspect details to check edges up close. Compare with the original and download a full-size copy."
         }
       ]
     },
     {
       "id": "batch",
       "title": "One mark, a whole album",
-      "body": "Select a mark once and check its position across your photos. For dates that change from frame to frame, try Find per photo. Review the results and download a single ZIP."
+      "body": "Work on up to 12 photos at a time. Reuse a selection for matching shots, or find dates on each photo. Check flagged repairs first, then download a ZIP."
     },
     {
       "id": "evidence",
       "title": "See what changed",
-      "body": "Use the change map to see the affected pixels before compression. If the repair touches an important edge, edit the selection and erase that part."
+      "body": "Compare the original with your repair, inspect edges up close and see which pixels changed. Our lab shows where faint lettering can survive a repair."
     },
     {
       "id": "challenge",
@@ -47,7 +47,7 @@
     },
     {
       "question": "Is the full-size download free?",
-      "answer": "Yes. No account, credits or added watermark. Use PNG for a lossless copy. JPEG and WebP can change fine detail. JPEG replaces transparency with white. WebP export depends on your browser."
+      "answer": "Yes. A 4000 × 3000 photo stays 4000 × 3000. No sign-up, daily quota, payment or added watermark. Use PNG to avoid lossy compression. Each input can be up to 32 MB, 16 megapixels and 8,192 pixels on its longest side."
     },
     {
       "question": "Can it find a watermark automatically?",
@@ -68,6 +68,10 @@
     {
       "question": "How was the camper demo made?",
       "answer": "We added a repeated watermark to a generated photo and used its exact shape as the selection. The slider shows compressed previews. Open the camper sample to run the same repair on your device. Your own selection and the background affect the result."
+    },
+    {
+      "question": "What if text or rough edges remain?",
+      "answer": "Open Inspect details after removal. Compare the suggested area with the original. If a thin fringe is detected, try Clean edges and undo it if the result looks worse. For missing letters or a mark across a face, edit the selection by hand."
     }
   ],
   "schema": {
@@ -75,7 +79,7 @@
     "@type": "WebApplication",
     "@id": "https://watermarkremovernow.com/#editor",
     "name": "WatermarkRemoverNow",
-    "description": "Remove text, logos and date stamps in your browser. No upload or sign-up. Download full-size photos or reuse one selection and save a batch as a ZIP.",
+    "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
     "url": "https://watermarkremovernow.com/",
     "inLanguage": "en",
     "applicationCategory": "MultimediaApplication",
@@ -94,7 +98,9 @@
       "Original-size PNG and JPEG downloads",
       "WebP export in compatible browsers",
       "Reusable selections and batch ZIP export",
-      "Changed pixel map"
+      "Changed pixel map",
+      "Local edge inspection and reversible touch-ups",
+      "Free full-size downloads without an account or daily quota"
     ],
     "publisher": {
       "@id": "https://watermarkremovernow.com/#organization"

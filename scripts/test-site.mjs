@@ -289,7 +289,12 @@ async function screen(route, context) {
     );
     assert(await page.evaluate(() => document.fonts.check('600 25px "Caveat"')));
   } else assert.equal(byType("BreadcrumbList").itemListElement.at(-1).item["@id"], base + path);
-  if (route.contentKey === "lab") assert.equal(byType("Dataset").distribution.length, 2);
+  if (route.contentKey === "lab") {
+    const files = byType("Dataset").distribution.map(d => new URL(d.contentUrl).pathname);
+    assert.deepEqual(files.sort(), ["/lab/metrics.csv", "/lab/repair-test.zip", "/lab/watermark-tests.csv"]);
+    assert.equal(await page.locator(".wm-pair img").count(), 6);
+    assert.equal(await page.locator(".wm-tests a[download]").getAttribute("href"), "/lab/watermark-tests.csv");
+  }
   if (content.faq?.length) {
     const questions = byType("FAQPage").mainEntity;
     const visible = await page.locator(".faq details").allTextContents();

@@ -1,3 +1,4 @@
+import { inspect, paintTouchUp, type Detail } from "./inspect";
 import { decode, encode, repair, type Format } from "@/lib/repair";
 import { selectionKey, type Sample } from "./events";
 import { copy as t } from "@/lib/ui-strings";
@@ -28,6 +29,8 @@ export type Shot = {
   past: Stroke[][];
   redo: Stroke[][];
   out?: Blob;
+  detail?: Detail;
+  beforeTouchUp?: Blob;
   downloaded?: boolean;
   sample?: Sample;
   edited?: boolean;
@@ -676,12 +679,39 @@ export async function runShot(
     const out = await encode(result ?? original, "png");
     signal.throwIfAborted();
     const past = marks === shot.marks ? shot.past : [shot.marks, ...shot.past].slice(0, 100);
-    return { ...shot, marks, past, out, redo: [], downloaded: false };
+    let detail: Detail | undefined;
+    let strip: HTMLCanvasElement | undefined;
+    try {
+      detail = inspect(result ?? original, (top, rows) => {
+        if (mask) return mask.getContext("2d")!.getImageData(0, top, shot.width, rows).data;
+        // Caption patches have a single native trace and no full-size mask.
+        strip ??= canvas(shot.width, rows);
+        const ctx = strip.getContext("2d", {willReadFrequently:true})!;
+        if (strip.height < rows) strip.height = rows;
+        ctx.clearRect(0, 0, shot.width, rows);
+        drawStroke(strip, marks[0], {width:shot.width, height:shot.height, x:0, y:top});
+        return ctx.getImageData(0, 0, shot.width, rows).data;
+      });
+    } catch { /* Optional analysis must never prevent a download. */ }
+    finally { release(strip); }
+    return { ...shot, marks, past, out, detail, beforeTouchUp: undefined, redo: [], downloaded: false };
   } finally {
     release(original);
     release(mask);
     release(result);
   }
+}
+
+export async function cleanEdges(shot: Shot, signal: AbortSignal) {
+  if (!shot.out || shot.beforeTouchUp || !shot.detail?.points.length) throw Error("missing");
+  const c = await decodeOutput(shot.out);
+  try {
+    signal.throwIfAborted();
+    paintTouchUp(c.getContext("2d", {willReadFrequently:true})!, shot.detail);
+    const out = await encode(c, "png");
+    signal.throwIfAborted();
+    return { ...shot, beforeTouchUp: shot.out, out, downloaded:false };
+  } finally { release(c); }
 }
 
 export async function exportFile(shot: Shot, format: Format) {

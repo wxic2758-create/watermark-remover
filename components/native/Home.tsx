@@ -124,8 +124,8 @@ export default function Home(p: NativeRouteProps) {
             <Scan size={32} color="var(--accent)" strokeWidth={1.8} />
             <h2>{evidence.title}</h2>
             <p>{evidence.body}</p>
-            <a className="text-link" href="/repair-lab/">
-              Explore the repair lab <ArrowRight size={17} />
+            <a className="text-link" href="/repair-lab/#watermark-tests">
+              See watermark test results <ArrowRight size={17} />
             </a>
           </div>
           <div className="challenge-intro">

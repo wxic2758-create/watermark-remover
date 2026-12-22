@@ -1,8 +1,8 @@
 {
   "title": "Watermark Remover Pricing | Free Full-Size Downloads",
   "description": "What’s free in WatermarkRemoverNow? See image limits, supported formats and how to save full-resolution photos with no subscription.",
-  "h1": "Free from first edit to final ZIP",
-  "heroText": "The editor is free. Manual repairs, original-size downloads, saved selections and batch ZIP files are included. There is no subscription or checkout.",
+  "h1": "Free original-size downloads",
+  "heroText": "WatermarkRemoverNow is free from the first repair to the final ZIP. No sign-up, credits, daily limit or payment. Your photos stay on your device.",
   "ctas": [],
   "sections": [
     {
@@ -13,12 +13,12 @@
     {
       "id": "batch",
       "title": "Batch downloads",
-      "body": "Choose up to 12 photos with marks in the same place. Apply one selection, check each result and download the repaired files together as a ZIP."
+      "body": "Open up to 12 photos per batch. Reuse a selection or find corner dates individually. Review flagged details first, then save a full-size ZIP. You can start another batch for free."
     },
     {
       "id": "quality",
       "title": "Export quality",
-      "body": "No account, credits or added watermark. Use PNG for a lossless copy. JPEG and WebP can change fine detail. JPEG replaces transparency with white. WebP export depends on your browser."
+      "body": "The editor keeps the original pixel dimensions and adds no watermark. A 4000 × 3000 input exports at 4000 × 3000. Use PNG to avoid compression loss. JPEG and WebP can change fine detail. JPEG replaces transparency with white."
     }
   ]
 }
