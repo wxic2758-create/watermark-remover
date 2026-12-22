@@ -1342,94 +1342,136 @@ export async function inpaintImageDataAsync(
 // Guide thin strokes with pairs of known pixels. Prefer short continuations
 // whose colors agree along both ends. Never propagate a synthesized pixel
 // into the next estimate, or read through a different masked stroke.
-const axes = [[1,0],[0,1],[1,1],[-1,1],[2,1],[-2,1],[1,2],[-1,2]];
+const axes = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [-1, 1],
+  [2, 1],
+  [-2, 1],
+  [1, 2],
+  [-1, 2],
+];
 function refineStrokes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number, original?: Uint8ClampedArray) {
-  function distance(i: number,j: number) {
-    return (Math.abs(data[i]-data[j])+2*Math.abs(data[i+1]-data[j+1])+Math.abs(data[i+2]-data[j+2]))/4;
+  function distance(i: number, j: number) {
+    return (
+      (Math.abs(data[i] - data[j]) + 2 * Math.abs(data[i + 1] - data[j + 1]) + Math.abs(data[i + 2] - data[j + 2])) / 4
+    );
   }
-  for (let p=0;p<mask.length;p++) {
+  for (let p = 0; p < mask.length; p++) {
     if (!mask[p]) continue;
-    const x=p%w, y=Math.floor(p/w);
-    let weight=0,r=0,g=0,b=0,best=Infinity;
-    for (const [dx,dy] of axes) {
-      const step=dx+w*dy;
-      let a=1,c=1;
-      const limit=Math.max(Math.abs(dx),dy)===1?64:32;
-      while(a<=limit && mask[p-step*a]) a++;
-      while(c<=limit && mask[p+step*c]) c++;
-      if (a>limit || c>limit || a+c>limit ||
-          x-dx*(a+1)<0 || x-dx*(a+1)>=w || x+dx*(c+1)<0 || x+dx*(c+1)>=w ||
-          y-dy*(a+1)<0 || y+dy*(c+1)>=h ||
-          mask[p-step*(a+1)] || mask[p+step*(c+1)]) continue;
-      const left=4*(p-step*a),right=4*(p+step*c);
-      const delta=distance(left,right);
-      const err=delta+.65*(distance(left,left-step*4)+distance(right,right+step*4));
-      const span=(a+c)*Math.hypot(dx,dy);
-      const cost=err+span*.6;
-      best=Math.min(best,cost);
-      const k=1/((5+cost)**3*(a+c));
-      weight+=k*(a+c);
-      r+=k*(data[left]*c+data[right]*a);
-      g+=k*(data[left+1]*c+data[right+1]*a);
-      b+=k*(data[left+2]*c+data[right+2]*a);
+    const x = p % w,
+      y = Math.floor(p / w);
+    let weight = 0,
+      r = 0,
+      g = 0,
+      b = 0,
+      best = Infinity;
+    for (const [dx, dy] of axes) {
+      const step = dx + w * dy;
+      let a = 1,
+        c = 1;
+      const limit = Math.max(Math.abs(dx), dy) === 1 ? 64 : 32;
+      while (a <= limit && mask[p - step * a]) a++;
+      while (c <= limit && mask[p + step * c]) c++;
+      if (
+        a > limit ||
+        c > limit ||
+        a + c > limit ||
+        x - dx * (a + 1) < 0 ||
+        x - dx * (a + 1) >= w ||
+        x + dx * (c + 1) < 0 ||
+        x + dx * (c + 1) >= w ||
+        y - dy * (a + 1) < 0 ||
+        y + dy * (c + 1) >= h ||
+        mask[p - step * (a + 1)] ||
+        mask[p + step * (c + 1)]
+      )
+        continue;
+      const left = 4 * (p - step * a),
+        right = 4 * (p + step * c);
+      const delta = distance(left, right);
+      const err = delta + 0.65 * (distance(left, left - step * 4) + distance(right, right + step * 4));
+      if (err === 0 && distance(4 * p, left) === 0) {
+        weight = 0;
+        break;
+      }
+      const span = (a + c) * Math.hypot(dx, dy);
+      const cost = err + span * 0.6;
+      best = Math.min(best, cost);
+      const k = 1 / ((5 + cost) ** 3 * (a + c));
+      weight += k * (a + c);
+      r += k * (data[left] * c + data[right] * a);
+      g += k * (data[left + 1] * c + data[right + 1] * a);
+      b += k * (data[left + 2] * c + data[right + 2] * a);
     }
     if (!weight) continue;
-    const mix=.95/(1+(best/40)**2);
-    const i=p*4;
-    data[i]+=mix*(r/weight-data[i]);
-    data[i+1]+=mix*(g/weight-data[i+1]);
-    data[i+2]+=mix*(b/weight-data[i+2]);
+    const mix = 0.95 / (1 + (best / 40) ** 2);
+    const i = p * 4;
+    data[i] += mix * (r / weight - data[i]);
+    data[i + 1] += mix * (g / weight - data[i + 1]);
+    data[i + 2] += mix * (b / weight - data[i + 2]);
   }
-  limitSpikes(data,mask,w,h);
+  limitSpikes(data, mask, w, h);
   if (!original) return;
-  let count=0, white=0;
-  for(let p=0;p<mask.length;p++) {
+  let count = 0,
+    white = 0;
+  for (let p = 0; p < mask.length; p++) {
     if (!mask[p]) continue;
-    const j=p*4;
+    const j = p * 4;
     count++;
-    if(Math.min(original[j],original[j+1],original[j+2])>205 &&
-      Math.max(original[j],original[j+1],original[j+2])-Math.min(original[j],original[j+1],original[j+2])<32 &&
-      original[j+1]-data[j+1]>35) white++;
+    if (
+      Math.min(original[j], original[j + 1], original[j + 2]) > 205 &&
+      Math.max(original[j], original[j + 1], original[j + 2]) -
+        Math.min(original[j], original[j + 1], original[j + 2]) <
+        32 &&
+      original[j + 1] - data[j + 1] > 35
+    )
+      white++;
   }
   // For predominantly bright, neutral lettering, preserve dark details
   // in the margin. Keep the immediate halo to avoid exposing antialiasing.
-  if (white<count*.20) return;
-  for(let p=0;p<mask.length;p++) {
+  if (white < count * 0.2) return;
+  for (let p = 0; p < mask.length; p++) {
     if (!mask[p]) continue;
-    let peak=0;
-    const x=p%w,y=Math.floor(p/w);
-    for(let v=Math.max(0,y-1);v<=Math.min(h-1,y+1);v++)
-      for(let u=Math.max(0,x-1);u<=Math.min(w-1,x+1);u++){
-        const j=(v*w+u)*4;
-        peak=Math.max(peak,Math.min(original[j],original[j+1],original[j+2]));
+    let peak = 0;
+    const x = p % w,
+      y = Math.floor(p / w);
+    for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++)
+      for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {
+        const j = (v * w + u) * 4;
+        peak = Math.max(peak, Math.min(original[j], original[j + 1], original[j + 2]));
       }
-    const mix=Math.min(1,Math.max(0,(195-peak)/48));
-    for(let i=4*p;i<4*p+3;i++)data[i]+=mix*(original[i]-data[i]);
+    const mix = Math.min(1, Math.max(0, (195 - peak) / 48));
+    for (let i = 4 * p; i < 4 * p + 3; i++) data[i] += mix * (original[i] - data[i]);
   }
 }
 
 // Restrict isolated salt-and-pepper artifacts without flattening an edge.
 // Opposing gradients limit the adjustment at sharp transitions.
 function limitSpikes(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
-  const row = new Uint8ClampedArray(w*4);
-  const above = data.slice(0,w*4);
-  for (let y=1;y<h-1;y++) {
-    for(let x=1;x<w-1;x++) {
-      const p=y*w+x;
-      if(!mask[p]) continue;
-      for(let c=0;c<3;c++) {
-        const k=4*p+c;
-        const a=data[k-4],b=data[k+4],u=above[x*4+c],v=data[k+4*w];
-        const mean=(a+b+u+v)*.25;
-        const gap=Math.abs(a-b)+Math.abs(u-v);
-        const mix=0.65/(1+(gap/36)**2);
-        row[x*4+c]=data[k]+mix*(mean-data[k]);
+  const row = new Uint8ClampedArray(w * 4);
+  const above = data.slice(0, w * 4);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (!mask[p]) continue;
+      for (let c = 0; c < 3; c++) {
+        const k = 4 * p + c;
+        const a = data[k - 4],
+          b = data[k + 4],
+          u = above[x * 4 + c],
+          v = data[k + 4 * w];
+        const mean = (a + b + u + v) * 0.25;
+        const gap = Math.abs(a - b) + Math.abs(u - v);
+        const mix = gap > 96 ? 0 : 0.65 / (1 + (gap / 36) ** 2);
+        row[x * 4 + c] = data[k] + mix * (mean - data[k]);
       }
     }
-    above.set(data.subarray(y*w*4,(y+1)*w*4));
-    for(let x=1;x<w-1;x++) {
-      const p=y*w+x;
-      if(mask[p]) for(let c=0;c<3;c++)data[4*p+c]=row[x*4+c];
+    above.set(data.subarray(y * w * 4, (y + 1) * w * 4));
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (mask[p]) for (let c = 0; c < 3; c++) data[4 * p + c] = row[x * 4 + c];
     }
   }
 }
