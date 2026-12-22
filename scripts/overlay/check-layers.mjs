@@ -1,0 +1,83 @@
+// Deterministic geometry, texture, no-op and optional worker checks.
+// No network calls or test photos are needed.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const asset = (name) =>
+  readFile(new URL("../../public/" + name, import.meta.url));
+let answer;
+const worker = {
+  self: {
+    postMessage(message) {
+      if (message !== "ready") answer = message;
+    },
+  },
+  Uint8Array,
+  Uint8ClampedArray,
+  Float32Array,
+  Int16Array,
+  Uint32Array,
+};
+vm.runInNewContext((await asset("layers-v1.js")).toString(), worker);
+const bytes = await asset("layers-v1.wasm");
+for (const wasm of [bytes, await asset("diagonal-v1.wasm")]) {
+  const {
+    instance: { exports: model },
+  } = await WebAssembly.instantiate(wasm);
+  const raw = new Uint8Array(159 * 197 * 4).fill(146);
+  const out = worker.predict(model, raw, 159, 197, 4);
+  assert.equal(out.length, 4 * 159 * 197);
+  assert.ok(out.every(Number.isFinite));
+}
+const W = 481,
+  H = 361,
+  n = W * H,
+  base = new Uint8Array(n),
+  rgba = new Uint8ClampedArray(n * 4).fill(150);
+for (const sample of [
+  { W: 5, H },
+  { W, H, bytes: bytes.subarray(0, 5) },
+  { W, H },
+]) {
+  answer = undefined;
+  await worker.self.onmessage({ data: { base, bytes, rgba, ...sample } });
+  assert.equal(answer, null);
+}
+const heat = new Float32Array(n).fill(-9);
+const gt = new Uint8Array(n);
+for (let y = 0; y < H; y++)
+  for (let x = 0; x < W; x++) {
+    const i = x + y * W;
+    const u = x % 120,
+      v = y % 90;
+    if (
+      (u < 12 && v >= 30 && v < 53) ||
+      (u >= 44 && u < 51 && v >= 38 && v < 62)
+    ) {
+      gt[i] = 1;
+      if (y >= 90 || x >= 120) heat[i] = 7;
+      rgba.fill(192, i * 4, i * 4 + 3);
+    }
+  }
+const grid = worker.tileMask(heat, W, H);
+assert.ok(grid);
+assert.deepEqual([grid.P, grid.Q], [120, 90]);
+const correction = worker.restoreGrid(rgba, W, H, grid.mask, grid.P, grid.Q);
+assert.ok(correction);
+let sum = 0,
+  count = 0;
+for (let i = 0; i < n; i++) {
+  if (gt[i]) {
+    assert.equal(grid.mask[i], 1);
+    sum += Math.abs(42 + correction[i * 3]);
+    count++;
+  }
+  if (!grid.mask[i])
+    for (let c = 0; c < 3; c++) assert.equal(correction[i * 3 + c], 0);
+}
+assert.ok(sum / count < 8);
+assert.equal(worker.tileMask(new Float32Array(n), W, H), undefined);
+console.log(
+  "Layer review passed, including odd sizes, blank input, partial grid and color restoration.",
+);

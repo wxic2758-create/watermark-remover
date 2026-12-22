@@ -412,26 +412,33 @@ const patches = new WeakMap<Stroke, Patch>();
 // Keep only the versioned public model in memory. Never retain a photo
 // or its selection in the shared promise. A failed request is retryable.
 const captionLoadMs = 16000;
-let captionWeights: Promise<ArrayBuffer> | undefined;
-function loadCaptionWeights() {
-  if (captionWeights) return captionWeights;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), captionLoadMs);
-  captionWeights = fetch("/restore-v2.wasm", {
-    credentials: "omit",
-    cache: "force-cache",
-    signal: controller.signal,
-  }).then(async response => {
-    if (!response.ok) throw Error("model");
-    const bytes = await response.arrayBuffer();
-    if (new DataView(bytes).getUint32(0) !== 0x0061736d) throw Error("model");
-    return bytes;
-  }).catch(error => {
-    captionWeights = undefined;
-    throw error;
-  }).finally(() => clearTimeout(timer));
-  return captionWeights;
+function weightsFor(url: string) {
+  let cached: Promise<ArrayBuffer> | undefined;
+  return function loadWeights() {
+    if (cached) return cached;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), captionLoadMs);
+    cached = fetch(url, {
+      credentials: "omit",
+      cache: "force-cache",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error("model");
+        const bytes = await response.arrayBuffer();
+        if (new DataView(bytes).getUint32(0) !== 0x0061736d) throw Error("model");
+        return bytes;
+      })
+      .catch((error) => {
+        cached = undefined;
+        throw error;
+      })
+      .finally(() => clearTimeout(timer));
+    return cached;
+  };
 }
+const loadCaptionWeights = weightsFor("/restore-v2.wasm");
+const loadLayerWeights = weightsFor("/layers-v1.wasm");
 
 export async function recoverCaption(
   source: HTMLCanvasElement,
@@ -904,5 +911,89 @@ export async function matchRepeats(
   } finally {
     worker?.terminate();
     preview.width = preview.height = 0;
+  }
+}
+
+// A second, independent pass on explicit review. Keep the original
+// suggestions if the network, memory or the browser cannot support it.
+export async function reviewLayers(
+  source: HTMLCanvasElement,
+  file: Blob,
+  marks: Stroke[],
+  signal: AbortSignal,
+) {
+  if (signal.aborted || marks.some((m) => patches.has(m))) return marks;
+  const scale = Math.min(
+    1,
+    1800 / Math.max(source.width, source.height),
+    Math.sqrt(1500000 / (source.width * source.height)),
+  );
+  const W = Math.floor(source.width * scale),
+    H = Math.floor(source.height * scale);
+  if (Math.min(W, H) < 128) return marks;
+  const input = canvas(W, H);
+  let job: Worker | undefined;
+  try {
+    const ctx = input.getContext("2d", { willReadFrequently: true })!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 0, 0, W, H);
+    const rgba = ctx.getImageData(0, 0, W, H).data;
+    const base = new Uint8Array(W * H);
+    if (marks.length) {
+      drawMask(input, marks);
+      const before = ctx.getImageData(0, 0, W, H).data;
+      for (let i = 0; i < base.length; i++) if (before[4 * i + 3]) base[i] = 1;
+    }
+    const worker = new Worker("/layers-v1.js");
+    job = worker;
+    const layers = await new Promise<CaptionResult>((resolve) => {
+      let done = false;
+      const stop = () => finish(null);
+      const finish = (v: CaptionResult) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stop);
+        resolve(v);
+      };
+      let timer = setTimeout(stop, captionLoadMs);
+      signal.addEventListener("abort", stop, { once: true });
+      worker.onerror = stop;
+      worker.onmessage = ({ data }) => {
+        if (data === "ready") {
+          clearTimeout(timer);
+          timer = setTimeout(stop, 6500);
+        } else finish(data);
+      };
+      loadLayerWeights()
+        .then((bytes) => {
+          if (!done) worker.postMessage({ rgba, W, H, base, bytes }, [rgba.buffer, base.buffer]);
+        })
+        .catch(stop);
+    });
+    const mask = layers?.extended;
+    if (signal.aborted || !(mask instanceof Uint8Array) || mask.length !== W * H) return marks;
+    if (!mask.includes(1)) return [];
+    const trace = toTrace(mask, W, H, [
+      [0, 0],
+      [1, 1],
+    ]);
+    if (scale === 1 && layers?.delta instanceof Int16Array && layers.delta.length === mask.length * 3)
+      patches.set(trace, {
+        extended: mask,
+        delta: layers.delta,
+        file,
+        factor: 1,
+        x: 0,
+        y: 0,
+        width: W,
+        height: H,
+      });
+    return [trace];
+  } catch {
+    return marks;
+  } finally {
+    job?.terminate();
+    release(input);
   }
 }

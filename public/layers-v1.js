@@ -1,0 +1,1040 @@
+"use strict";
+self.onmessage = async ({ data: { rgba, W, H, base, bytes } }) => {
+  try {
+    if (
+      W < 128 ||
+      H < 128 ||
+      W * H > 1500000 ||
+      Math.max(W, H) > 1800 ||
+      rgba.length !== 4 * W * H ||
+      base.length !== W * H
+    )
+      throw Error();
+    self.postMessage("ready");
+    const {
+      instance: { exports: model },
+    } = await WebAssembly.instantiate(bytes);
+    const w = W >> 1,
+      h = H >> 1,
+      small = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        for (let c = 0; c < 3; c++) {
+          const p = 8 * (y * W + x) + c;
+          small[4 * (y * w + x) + c] =
+            (rgba[p] + rgba[p + 4] + rgba[p + W * 4] + rgba[p + W * 4 + 4]) / 4;
+        }
+    const b = predict(model, small, w, h);
+    const z = predict(model, rgba, W, H);
+    const mask = select(rgba, W, H, z, b, base);
+    if (mask?.axis) {
+      // The independent estimate is optional. A failed download must not
+      // discard the first pass or hold up painting the selection.
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2600);
+        let bytes;
+        try {
+          const r = await fetch("/diagonal-v1.wasm", {
+            credentials: "omit",
+            signal: controller.signal,
+          });
+          if (!r.ok) throw Error();
+          bytes = await r.arrayBuffer();
+        } finally {
+          clearTimeout(timer);
+        }
+        const {
+          instance: { exports: wide },
+        } = await WebAssembly.instantiate(bytes);
+        const view = predict(wide, small, w, h, 4);
+        if (mask.axis.h < 20) {
+          const a = Math.floor(W / 3),
+            b = Math.floor(H / 3),
+            smallest = new Uint8ClampedArray(a * b * 4);
+          for (let y = 0; y < b; y++)
+            for (let x = 0; x < a; x++)
+              for (let c = 0; c < 3; c++) {
+                let value = 0;
+                for (let dy = 0; dy < 3; dy++)
+                  for (let dx = 0; dx < 3; dx++)
+                    value += rgba[((y * 3 + dy) * W + x * 3 + dx) * 4 + c];
+                smallest[4 * (y * a + x) + c] = value / 9;
+              }
+          const alt = predict(wide, smallest, a, b);
+          for (let j = 0; j < h; j++)
+            for (let i = 0; i < w; i++) {
+              const p = j * w + i,
+                q =
+                  alt[
+                    Math.min(b - 1, Math.floor((j * 2) / 3)) * a +
+                      Math.min(a - 1, Math.floor((i * 2) / 3))
+                  ];
+              view[p] = Math.max(
+                view[p] * 0.8 + q * 0.2,
+                q * 0.83 + view[p] * 0.17,
+              );
+            }
+        }
+        lineSupport(mask, W, H, view, mask.axis);
+        if (mask.axis.h < 20) mask.delta = liftDark(rgba, W, H, mask, view);
+      } catch {}
+    }
+    if (!mask || mask.reduce((n, a) => n + a, 0) > W * H * 0.16) throw Error();
+    const delta = mask.delta || null;
+    self.postMessage(
+      { extended: mask, delta },
+      delta ? [mask.buffer, delta.buffer] : [mask.buffer],
+    );
+  } catch {
+    self.postMessage(null);
+  }
+};
+// Evaluate overlapping strips, cropping away the padding at internal seams.
+function predict(model, rgba, w, h, channels = 1) {
+  const z = new Float32Array(w * h * channels);
+  const src = new Uint32Array(rgba.buffer, rgba.byteOffset, w * h);
+  const dx = Math.min(w, 768) & ~1,
+    dy = Math.min(h, 182) & ~1;
+  const input = new Uint32Array(model.memory.buffer, model.input(), dx * dy);
+  const tiles = (n, k) =>
+    Math.max(1, Math.ceil((n - k) / Math.max(2, k - 64)) + 1);
+  const nx = tiles(w, dx),
+    ny = tiles(h, dy);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const l = Math.floor((i * (w - dx)) / Math.max(1, nx - 1)),
+        t = Math.floor((j * (h - dy)) / Math.max(1, ny - 1));
+      for (let y = 0; y < dy; y++)
+        input.set(src.subarray((t + y) * w + l, (t + y) * w + l + dx), y * dx);
+      const ptr = model.infer(dx, dy);
+      if (!ptr) throw Error();
+      const out = new Float32Array(model.memory.buffer, ptr, dx * dy * 4);
+      const x0 = i ? 32 : 0,
+        y0 = j ? 32 : 0;
+      for (let c = 0; c < channels; c++)
+        for (let y = y0; y < dy; y++) {
+          const a = (c * dy + y) * dx;
+          z.set(out.subarray(a + x0, a + dx), (c * h + t + y) * w + l + x0);
+        }
+    }
+  return z;
+}
+function regions(z, b, W, H) {
+  const cell = 12,
+    gw = Math.ceil(W / cell),
+    gh = Math.ceil(H / cell),
+    half = W >> 1,
+    hh = H >> 1,
+    heat = new Float32Array(W * H);
+  const bins = Array.from({ length: gw * gh }, () => ({
+    n: 0,
+    peak: -20,
+    sharp: 0,
+    strong: 0,
+    total: 0,
+    agree: 0,
+    coarse: 0,
+    fine: 0,
+  }));
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x,
+        s = b[Math.min(hh - 1, y >> 1) * half + Math.min(half - 1, x >> 1)],
+        v = z[i];
+      const a = 0.75 * Math.max(s, v) + 0.25 * Math.min(s, v);
+      heat[i] = a;
+      if (a < 1.7) continue;
+      const o = bins[Math.floor(y / cell) * gw + Math.floor(x / cell)];
+      o.n++;
+      if (s > 2 && v > 2) o.agree++;
+      if (v > 3) o.fine++;
+      if (s > 3) o.coarse++;
+      if (a > 3) o.strong++;
+      if (a > 4.8) o.sharp++;
+      o.total += a;
+      o.peak = Math.max(o.peak, a);
+    }
+  const seen = new Uint8Array(bins.length),
+    list = [];
+  for (let i = 0; i < bins.length; i++) {
+    if (seen[i] || bins[i].n < 6) continue;
+    const todo = [i];
+    seen[i] = 1;
+    const group = {
+      l: W,
+      r: 0,
+      t: H,
+      b: 0,
+      peak: 0,
+      n: 0,
+      strong: 0,
+      agree: 0,
+      fine: 0,
+      coarse: 0,
+      sharp: 0,
+      indices: todo,
+    };
+    for (let j = 0; j < todo.length; j++) {
+      const id = todo[j],
+        x = id % gw,
+        y = (id / gw) | 0,
+        c = bins[id];
+      group.l = Math.min(group.l, x * cell);
+      group.t = Math.min(group.t, y * cell);
+      group.r = Math.min(W - 1, Math.max(group.r, (x + 1) * cell - 1));
+      group.b = Math.min(H - 1, Math.max(group.b, (y + 1) * cell - 1));
+      group.peak = Math.max(group.peak, c.peak);
+      for (let key of ["n", "strong", "agree", "sharp", "fine", "coarse"])
+        group[key] += c[key];
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const u = id + dy * gw + dx;
+          if (
+            x + dx < 0 ||
+            x + dx >= gw ||
+            u < 0 ||
+            u >= bins.length ||
+            seen[u] ||
+            bins[u].n < 6
+          )
+            continue;
+          todo.push(u);
+          seen[u] = 1;
+        }
+    }
+    list.push(group);
+  }
+  list.sort((a, b) => b.strong + b.sharp * 2 - (a.strong + a.sharp * 2));
+  return { list, heat, gw, gh, cell };
+}
+// Require an area of sustained support. One bright pixel or one vote
+// from the smaller view is not enough to mark an object in the scene.
+function select(rgba, W, H, z, b, base) {
+  const { list, heat, gw, gh, cell } = regions(z, b, W, H);
+  const good = list.filter(
+    (o) =>
+      o.strong >= 130 &&
+      o.agree >= 64 &&
+      ((o.sharp >= 125 &&
+        (o.peak > 5.9 || o.r - o.l > 130 || o.b - o.t > 125)) ||
+        (o.agree >= 280 &&
+          o.strong >= 600 &&
+          o.fine > 230 &&
+          o.coarse > 230 &&
+          o.r - o.l > 125 &&
+          o.b - o.t > 94)),
+  );
+  const grid = good.length >= 4 ? tileMask(heat, W, H) : null;
+  if (grid) {
+    grid.mask.delta = restoreGrid(rgba, W, H, grid.mask, grid.P, grid.Q);
+    return grid.mask;
+  }
+  const keep = good.filter((o) => {
+    if (
+      o.t < H * 0.78 ||
+      o.b - o.t > H * 0.11 ||
+      o.r - o.l >= W * 0.29 ||
+      o.r - o.l < (o.b - o.t) * 1.25
+    )
+      return true;
+    // Only opt in a short bottom caption if a second fragment on the
+    // same baseline supports it, or a matching second corner is present.
+    return good.some(
+      (p) =>
+        p !== o &&
+        ((Math.abs(p.b - o.b) < 18 &&
+          Math.max(o.l, p.l) - Math.min(o.r, p.r) < 70 &&
+          Math.max(o.r, p.r) - Math.min(o.l, p.l) > W * 0.22) ||
+          (p.b < H * 0.22 && o.r - o.l > W * 0.23)),
+    );
+  });
+  const N = W * H;
+  if (!keep.length) {
+    let ink = 0,
+      agree = 0,
+      dark = 0,
+      l = W,
+      r = 0,
+      t = H,
+      bottom = 0;
+    for (let i = 0; i < N; i++)
+      if (base[i]) {
+        l = Math.min(l, i % W);
+        r = Math.max(r, i % W);
+        t = Math.min(t, (i / W) | 0);
+        bottom = Math.max(bottom, (i / W) | 0);
+        ink++;
+        if (
+          z[i] > 1.5 &&
+          b[
+            Math.min((W >> 1) - 1, (i % W) >> 1) +
+              Math.min((H >> 1) - 1, Math.floor(i / W / 2)) * (W >> 1)
+          ] > 1.5
+        )
+          agree++;
+        if (rgba[4 * i + 1] < 80) dark++;
+      }
+    if (r - l > (bottom - t) * 4 && dark > ink * 0.7) return null;
+    if (
+      ink > 0 &&
+      agree < ink * 0.018 &&
+      list.every((o) => o.agree < 80) &&
+      ink > 6000
+    )
+      return new Uint8Array(N);
+    return null;
+  }
+  const ink = new Uint8Array(N),
+    guide = new Uint8Array(N);
+  for (const o of keep) {
+    for (let id of o.indices) {
+      const x0 = (id % gw) * cell,
+        y0 = Math.floor(id / gw) * cell;
+      for (let y = Math.max(0, y0 - 11); y < Math.min(H, y0 + cell + 11); y++) {
+        for (
+          let x = Math.max(0, x0 - 11);
+          x < Math.min(W, x0 + cell + 11);
+          x++
+        ) {
+          const i = y * W + x;
+          if (heat[i] > -0.65) ink[i] = 1;
+          if (heat[i] > 1) guide[i] = 1;
+        }
+      }
+    }
+  }
+  const mask = ink.slice();
+  for (const o of keep) {
+    badge(rgba, W, H, o, heat, mask);
+    coloredLine(rgba, W, H, o, heat, mask);
+  }
+  for (let i = 0; i < N; i++)
+    if (guide[i]) {
+      const x = i % W;
+      for (let y = -2; y <= 2; y++)
+        for (let u = -2; u <= 2; u++) {
+          if (x + u < 0 || x + u >= W || u * u + y * y > 5) continue;
+          mask[i + y * W + u] = 1;
+        }
+    }
+  // Keep prior edges that the independent pass also localizes.
+  let n = 0,
+    matched = 0,
+    selected = 0,
+    added = 0;
+  for (let i = 0; i < N; i++) {
+    if (base[i]) n++;
+    if (mask[i]) {
+      selected++;
+      if (base[i]) matched++;
+      else added++;
+    }
+  }
+  if (n && matched > 0 && selected < 0.24 * n && added < 0.045 * n) return null;
+  if (n && matched > n * 0.36 && selected < 0.52 * n && added < n * 0.055)
+    return null;
+  if (n && matched > n * 0.45 && added < matched * 0.36 && selected > n * 0.58)
+    return null;
+  if (n && matched > 0 && selected < n * 0.63 && added < n * 0.11) {
+    let strong = 0,
+      excluded = 0;
+    for (let i = 0; i < N; i++)
+      if (base[i] && !mask[i]) {
+        if (heat[i] > 1) strong++;
+        excluded++;
+      }
+    if (strong > 0.018 * excluded) return null;
+  }
+  if (
+    n &&
+    matched > 0 &&
+    matched < 0.28 * n &&
+    added < 0.19 * n &&
+    keep.every((o) => o.r - o.l < (o.b - o.t) * 2.6)
+  )
+    return null;
+  if (matched) {
+    for (let y = 3; y < H - 3; y++)
+      for (let x = 3; x < W - 3; x++) {
+        const i = y * W + x;
+        if (!base[i] || mask[i]) continue;
+        if (ink[i - 3] || ink[i + 3] || ink[i - 3 * W] || ink[i + 3 * W])
+          mask[i] = 1;
+      }
+  }
+  if (mask.solidBadge && keep.length === 1)
+    mask.delta = bridge(rgba, W, H, mask);
+  if (keep.length && keep[0].r - keep[0].l > W * 0.21) {
+    const axis = angle(heat, W, keep[0]);
+    if (axis) mask.axis = axis;
+  }
+  return mask;
+}
+
+// Recover faint tiles when the initial pass only saw a few disconnected
+// letters. Require two independent repeat periods supported across the image.
+function tileMask(z, W, H) {
+  const pts = [];
+  for (let i = 0; i < z.length; i++) if (z[i] > 3) pts.push(i);
+  if (pts.length < 1600 || pts.length > W * H * 0.19) return;
+  function period(n, step) {
+    const start = Math.floor(Math.max(n * 0.09, 64)),
+      stop = Math.floor(n * 0.485);
+    let best = 0,
+      shift = 0;
+    const stride = Math.ceil(pts.length / 4200);
+    const hist = new Float32Array(stop + 24);
+    for (let delta = start; delta < stop; delta++) {
+      let count = 0,
+        both = 0;
+      for (let j = 0; j < pts.length; j += stride) {
+        const i = pts[j];
+        if (step === 1 ? (i % W) + delta < W : i + delta * W < W * H) {
+          count++;
+          if (z[i + step * delta] > 1.8) both++;
+        }
+      }
+      if (count < (pts.length / stride) * 0.3) continue;
+      const f = (hist[delta] = both / count);
+      if (f > best) {
+        best = f;
+        shift = delta;
+      }
+    }
+    const noise = Math.max(hist[shift - 14] || 0, hist[shift + 14] || 0);
+    if (best > 0.19 && best > noise * 1.65) return shift;
+  }
+  const P = period(W, 1),
+    Q = period(H, W);
+  if (!P || !Q) return;
+  const m = P * Q,
+    score = new Float32Array(m),
+    hits = new Uint8Array(m),
+    count = new Uint8Array(m);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x,
+        j = (y % Q) * P + (x % P);
+      score[j] += 1 / (1 + Math.exp(-z[i]));
+      hits[j] += z[i] > 1.4 ? 1 : 0;
+      count[j]++;
+    }
+  const pattern = new Uint8Array(m);
+  for (let y = 0; y < Q; y++)
+    for (let x = 0; x < P; x++) {
+      const j = y * P + x;
+      if (hits[j] < Math.max(2, count[j] * 0.22) || score[j] < count[j] * 0.3)
+        continue;
+      for (let a = -2; a <= 2; a++)
+        for (let u = -2; u <= 2; u++)
+          if (a * a + u * u <= 5) {
+            const r = ((y + a + Q) % Q) * P + ((x + u + P) % P);
+            if (score[r] > 0.08 * count[r] || a * a + u * u <= 2)
+              pattern[r] = 1;
+          }
+    }
+  const mask = new Uint8Array(W * H);
+  let num = 0,
+    support = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (pattern[(y % Q) * P + (x % P)]) {
+        mask[i] = 1;
+        num++;
+        if (z[i] > 3) support++;
+      }
+    }
+  if (num > W * H * 0.15 || support < pts.length * 0.6) return;
+  return { mask, P, Q };
+}
+
+// A white glyph inside a colored corner badge can be detected alone.
+// Recover the bounded surrounding ink only when one saturated color
+// surrounds the glyph, and never propagate through an open background.
+function badge(rgba, W, H, o, heat, mask) {
+  const a = o.r - o.l + 1,
+    h = o.b - o.t + 1;
+  if (
+    a > W * 0.15 ||
+    h > H * 0.2 ||
+    a > h * 1.65 ||
+    h > a * 1.75 ||
+    o.sharp < 130 ||
+    o.agree < 180
+  )
+    return;
+  if (o.t > H * 0.28 && o.b < H * 0.7) return;
+  const x0 = Math.floor((o.l + o.r) / 2),
+    y0 = Math.floor((o.t + o.b) / 2),
+    r = Math.ceil(Math.max(a, h) * 1.76);
+  const L = Math.max(2, x0 - r),
+    R = Math.min(W - 3, x0 + r),
+    T = Math.max(2, y0 - r),
+    B = Math.min(H - 3, y0 + r);
+  const hist = new Uint16Array(4096);
+  let key = 0,
+    white = 0,
+    n = 0;
+  for (let y = o.t; y <= o.b; y++)
+    for (let x = o.l; x <= o.r; x++) {
+      const k = y * W + x,
+        i = k * 4,
+        u = rgba[i],
+        v = rgba[i + 1],
+        w = rgba[i + 2];
+      if (heat[k] > 3 && Math.min(u, v, w) > 185) white++;
+      if (Math.max(u, v, w) - Math.min(u, v, w) < 88) continue;
+      n++;
+      const bin = (u >> 4) * 256 + (v >> 4) * 16 + (w >> 4);
+      if (++hist[bin] > hist[key]) key = bin;
+    }
+  if (white < 0.045 * a * h || hist[key] < Math.max(40, 0.075 * n)) return;
+  const cr = 16 * (key >> 8) + 8,
+    cg = 16 * ((key >> 4) & 15) + 8,
+    cb = 16 * (key & 15) + 8;
+  let px = [],
+    left = R,
+    right = L,
+    top = B,
+    bottom = T;
+  for (let y = T; y <= B; y++)
+    for (let x = L; x <= R; x++) {
+      let k = y * W + x,
+        i = k * 4;
+      const d = Math.max(
+        Math.abs(rgba[i] - cr),
+        Math.abs(rgba[i + 1] - cg),
+        Math.abs(rgba[i + 2] - cb),
+      );
+      if (d > 32) continue;
+      px.push(k);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  const area = (right - left + 1) * (bottom - top + 1);
+  if (
+    px.length < white ||
+    px.length < area * 0.29 ||
+    area > W * H * 0.04 ||
+    left >= x0 ||
+    right <= x0 ||
+    top >= y0 ||
+    bottom <= y0
+  )
+    return;
+  if (px.length < area * 0.46) {
+    const set = new Set(px),
+      groups = [];
+    for (const first of px)
+      if (set.delete(first)) {
+        const group = [first];
+        for (const i of group)
+          for (const j of [i - 1, i + 1, i - W, i + W])
+            if (set.delete(j)) group.push(j);
+        groups.push(group);
+      }
+    const big = groups.sort((a, b) => b.length - a.length)[0];
+    if (!big || big.length < px.length * 0.65) return;
+    px = big;
+  }
+  mask.solidBadge = true;
+  for (let i of px)
+    for (let y = -2; y <= 2; y++)
+      for (let x = -2; x <= 2; x++) mask[i + y * W + x] = 1;
+}
+// A second fragment in the same saturated ink can cross a very different
+// background. Only extend locally, with support from both image scales.
+function coloredLine(rgba, W, H, o, heat, mask) {
+  if (o.sharp >= 40 || o.r - o.l < 120 || o.b - o.t < 90) return;
+  const hist = new Uint16Array(6);
+  function hue(i) {
+    const r = rgba[i * 4],
+      g = rgba[i * 4 + 1],
+      b = rgba[i * 4 + 2],
+      l = Math.min(r, g, b),
+      u = Math.max(r, g, b);
+    if (
+      u - l < 44 ||
+      Math.min(Math.abs(g - b), Math.abs(r - g), Math.abs(r - b)) > 22 ||
+      Math.max(r, g, b) -
+        Math.max(Math.min(r, g), Math.min(g, b), Math.min(r, b)) <
+        36
+    )
+      return -1;
+    return r === u ? 0 : g === u ? 1 : 2;
+  }
+  for (let y = o.t; y <= o.b; y++)
+    for (let x = o.l; x <= o.r; x++) {
+      const i = y * W + x,
+        k = hue(i);
+      if (heat[i] > 1.5 && k >= 0) hist[k]++;
+    }
+  const c = hist.indexOf(Math.max(...hist));
+  if (hist[c] < o.n * 0.45) return;
+  const w = o.r - o.l,
+    t = o.b - o.t,
+    points = [];
+  for (
+    let y = Math.max((o.t - t * 0.65) | 0, 2);
+    y <= Math.min(H - 3, o.b + t * 0.65);
+    y++
+  )
+    for (
+      let x = Math.max((o.l - w * 1.6) | 0, 2);
+      x <= Math.min(W - 3, o.r + w * 1.6);
+      x++
+    ) {
+      const i = y * W + x;
+      if (hue(i) === c && heat[i] > -3.8) points.push(i);
+    }
+  if (points.length > o.n * 8) return;
+  for (let k of points)
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) mask[k + dy * W + dx] = 1;
+}
+// Fit one alpha value per repeated pixel, using only the original pixels
+// in the same photo. Each tile votes with the local color of the nearest
+// unmarked area. Median consensus suppresses edges unique to one copy.
+function restoreGrid(rgba, W, H, mask, P, Q) {
+  const length = P * Q;
+  const n = W * H,
+    dirs = [1, W, W - 1, W + 1],
+    votes = [];
+  const bg = new Float32Array(n * 3);
+  let dark = 0,
+    light = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!mask[i]) continue;
+      let cnt = 0,
+        r = 0,
+        g = 0,
+        b = 0;
+      if (x >= 14 && x < W - 14 && y >= 14 && y < H - 14)
+        for (let d of dirs) {
+          let l = 1,
+            u = 1;
+          while (l < 12 && mask[i - l * d]) l++;
+          while (u < 12 && mask[i + u * d]) u++;
+          if (l === 12 || u === 12) continue;
+          const L = i - (l + 1) * d,
+            U = i + (u + 1) * d;
+          if (mask[L] || mask[U]) continue;
+          const w = 1 / ((l + u) * (l + u)),
+            a = (w * u) / (l + u),
+            b1 = w - a;
+          r += rgba[4 * L] * a + rgba[4 * U] * b1;
+          g += rgba[4 * L + 1] * a + rgba[4 * U + 1] * b1;
+          b += rgba[4 * L + 2] * a + rgba[4 * U + 2] * b1;
+          cnt += w;
+        }
+      if (!cnt) continue;
+      bg[3 * i] = r / cnt;
+      bg[3 * i + 1] = g / cnt;
+      bg[3 * i + 2] = b / cnt;
+      const diff =
+        (r + g + b) / cnt - rgba[4 * i] - rgba[4 * i + 1] - rgba[4 * i + 2];
+      if (diff > 36) dark++;
+      if (diff < -36) light++;
+    }
+  if (Math.max(dark, light) < Math.min(dark, light) * 3) return;
+  const ink = light > dark ? 254 : 13;
+  const opacity = new Float32Array(length);
+  let total = 0,
+    high = 0;
+  for (let j = 0; j < Q; j++)
+    for (let u = 0; u < P; u++) {
+      const m = j * P + u;
+      if (!mask[j * W + u]) continue;
+      votes.length = 0;
+      for (let y = j; y < H; y += Q)
+        for (let x = u; x < W; x += P) {
+          const i = y * W + x;
+          if (!bg[3 * i + 1]) continue;
+          for (let c = 0; c < 3; c++) {
+            const B = bg[3 * i + c],
+              F = rgba[4 * i + c];
+            if (Math.abs(B - ink) > 68) votes.push((B - F) / (B - ink));
+          }
+        }
+      if (votes.length < 5) continue;
+      votes.sort((a, b) => a - b);
+      const a = (opacity[m] = Math.max(0, votes[votes.length >> 1]));
+      if (a > 0.12) total++;
+      if (a > 0.72) high++;
+    }
+  if (total < 100 || high > total * 0.18) return;
+  // JPEG stores color at lower resolution. Undo luminance at the original
+  // pixel, but interpolate chroma using the neighboring stroke coverage.
+  const delta = new Int16Array(n * 3);
+  const A = (x, y) =>
+    Math.min(0.74, opacity[((y + Q) % Q) * P + ((x + P) % P)]);
+  for (let i = 0; i < n; i++)
+    if (mask[i]) {
+      const x = i % W,
+        y = Math.floor(i / W);
+      const a = A(x, y);
+      let blur = 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          blur += ((dx ? 1 : 2) * (dy ? 1 : 2) * A(x + dx, y + dy)) / 16;
+      if (a < 0.035 && blur < 0.035) continue;
+      const luma =
+        rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114;
+      for (let c = 0; c < 3; c++) {
+        const src = rgba[i * 4 + c];
+        const strength = 0.85 * blur + 0.15 * a;
+        delta[i * 3 + c] = Math.round(
+          ((luma - ink) * a) / (1 - a) +
+            ((src - luma) * strength) / (1 - strength),
+        );
+      }
+    }
+  return cleanEdges(rgba, W, n, mask, delta);
+}
+function cleanEdges(rgba, W, n, mask, delta) {
+  // Preserve sharp structural edges. Suppress compression grain only
+  // where it appears as isolated outliers in the recovered colors.
+  for (let pass = 0; pass < 2; pass++) {
+    const original = delta.slice();
+    for (let i = W; i < n - W; i++)
+      if (mask[i] && i % W && i % W < W - 1) {
+        const R = rgba[i * 4] + original[3 * i],
+          G = rgba[i * 4 + 1] + original[3 * i + 1],
+          B = rgba[i * 4 + 2] + original[3 * i + 2];
+        let r = 0,
+          g = 0,
+          b = 0,
+          count = 0;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dy && !dx) continue;
+            const j = i + dy * W + dx;
+            const dr = rgba[j * 4] + original[j * 3] - R,
+              dg = rgba[j * 4 + 1] + original[j * 3 + 1] - G,
+              db = rgba[j * 4 + 2] + original[j * 3 + 2] - B;
+            const weight = 1 / (1 + (dr * dr + dg * dg + db * db) / 680);
+            r += weight * dr;
+            g += weight * dg;
+            b += weight * db;
+            count += weight;
+          }
+        if (count < 1.4) {
+          let min = Infinity,
+            max = 0;
+          for (let j of [i - W, i + W, i - 1, i + 1]) {
+            const v = rgba[4 * j + 1] + original[3 * j + 1];
+            min = Math.min(min, v);
+            max = Math.max(max, v);
+          }
+          if (max - min > 40 || (G >= min - 12 && G <= max + 12)) continue;
+        }
+        delta[i * 3] += Math.round((0.78 * r) / count);
+        delta[i * 3 + 1] += Math.round((0.78 * g) / count);
+        delta[i * 3 + 2] += Math.round((0.78 * b) / count);
+      }
+  }
+  return delta;
+}
+// Rotated type often disappears on parts of the baseline. Find the
+// axis from actual strokes, then verify a broader view along that axis.
+function angle(heat, W, o) {
+  const { l, t, r, b } = o;
+  if (r - l < W * 0.19 || b - t < 56 || r - l < 1.55 * (b - t)) return;
+  let n = 0,
+    x = 0,
+    y = 0,
+    xx = 0,
+    xy = 0,
+    yy = 0;
+  for (let j = t; j <= b; j++)
+    for (let i = l; i <= r; i++)
+      if (heat[j * W + i] > 2.4) {
+        n++;
+        x += i;
+        y += j;
+        xx += i * i;
+        xy += i * j;
+        yy += j * j;
+      }
+  if (n < 300) return;
+  x /= n;
+  y /= n;
+  const slope = (xy / n - x * y) / (xx / n - x * x);
+  const residual = Math.sqrt(
+    Math.max(0, yy / n - y * y - slope * (xy / n - x * y)),
+  );
+  if (
+    Math.abs(slope) > 0.86 ||
+    Math.abs(slope) < 0.12 ||
+    residual > (r - l) * 0.2 ||
+    residual < 4
+  )
+    return;
+  return { x, y, slope, h: residual };
+}
+function lineSupport(mask, w, h, view, main) {
+  let { x, y, slope, h: height } = main;
+  const mx = w >> 1;
+  let n = 0,
+    sx = 0,
+    sy = 0,
+    xx = 0,
+    xy = 0;
+  for (let j = 0; j < h - 1; j += 2)
+    for (let i = 0; i < w - 1; i += 2) {
+      const v = view[(j >> 1) * mx + (i >> 1)];
+      if (v < 1.6 || Math.abs(j - y - slope * (i - x)) > height * 4.5 + 12)
+        continue;
+      n++;
+      sx += i;
+      sy += j;
+      xx += i * i;
+      xy += i * j;
+    }
+  if (n > 140) {
+    const k = (xy - (sx * sy) / n) / (xx - (sx * sx) / n);
+    if (Math.abs(k - slope) < 0.18) {
+      slope = k;
+      x = sx / n;
+      y = sy / n;
+    }
+  }
+  const expand = new Uint8Array(mask.length);
+  let original = 0,
+    retained = 0,
+    added = 0;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const k = j * w + i;
+      if (mask[k]) original++;
+      if (Math.abs(j - y - slope * (i - x)) > height * 2.6 + 6) continue;
+      const p = (j >> 1) * mx + (i >> 1);
+      if (p >= mx * (h >> 1) || view[p] < -1.2) continue;
+      let votes = 0;
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++)
+          if (p + dy * mx + dx < mx * (h >> 1) && view[p + dy * mx + dx] > 1.1)
+            votes++;
+      if (votes < 4) continue;
+      if (mask[k]) retained++;
+      else added++;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          if (i + dx >= 0 && i + dx < w && dx * dx + dy * dy <= 5)
+            expand[k + dy * w + dx] = 1;
+    }
+  if (
+    retained < original * 0.48 ||
+    added < original * 0.018 ||
+    added > original * 2.8
+  )
+    return;
+  for (let i = 0; i < expand.length; i++) if (expand[i]) mask[i] = 1;
+}
+// Estimate dark overlay opacity from the distribution of contrast on
+// either side of a stroke. Keep the source gradients whenever possible.
+function liftDark(src, W, H, mask, view) {
+  const w = W >> 1,
+    h = H >> 1,
+    size = w * h,
+    n = W * H,
+    ink = 18;
+  const list = [],
+    hist = new Float32Array(101);
+  let strong = 0,
+    dark = 0,
+    weight = 0;
+  const peak = (i) => Math.max(src[4 * i], src[4 * i + 1], src[4 * i + 2]);
+  for (let y = 1; y < H - 1; y++)
+    for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      if (!mask[i]) continue;
+      list.push(i);
+      const j = (y >> 1) * w + (x >> 1);
+      if (view[j] < 2.4) continue;
+      strong++;
+      if (view[j + size] + view[j + 2 * size] + view[j + 3 * size] < 0.12)
+        continue;
+      dark++;
+      if ((x | y) & 1 || x < 20 || y < 20 || x >= W - 20 || y >= H - 20)
+        continue;
+      const fg = peak(i);
+      for (const step of [1, -1, W, -W])
+        for (let d = 5; d <= 18; d += 2) {
+          const p = i + step * d;
+          if (view[(Math.floor(p / W) >> 1) * w + ((p % W) >> 1)] > -2)
+            continue;
+          const bg = peak(p);
+          if (bg > 105 && bg > fg + 22) {
+            const bin = Math.round((100 * (bg - fg)) / (bg - ink));
+            if (bin > 14 && bin < 72) {
+              hist[bin]++;
+              weight++;
+            }
+          }
+          break;
+        }
+    }
+  if (dark < 450 || dark < strong * 0.72 || weight < 110) return;
+  let mode = 0,
+    best = 0;
+  for (let k = 16; k <= 66; k++) {
+    let v = 0;
+    for (let j = -4; j <= 4; j++) v += hist[k + j] * (5 - Math.abs(j));
+    if (v > best) {
+      best = v;
+      mode = k;
+    }
+  }
+  if (best < weight * 0.85) return;
+  const amount = mode / (100 - mode);
+  const guide = new Float32Array(n),
+    val = new Float32Array(n),
+    gain = new Float32Array(n),
+    prob = new Float32Array(n);
+  for (let i = 0; i < n; i++)
+    guide[i] =
+      0.55 * peak(i) +
+      0.45 *
+        (0.299 * src[i * 4] + 0.587 * src[i * 4 + 1] + 0.114 * src[i * 4 + 2]);
+  for (const i of list) {
+    const x = i % W,
+      y = Math.floor(i / W),
+      j = (y >> 1) * w + (x >> 1);
+    const p = 1 / (1 + Math.exp(-view[j]));
+    prob[i] = p;
+    gain[i] = Math.max(0, (guide[i] - ink) * amount);
+    val[i] = Math.min(gain[i] * p, Math.max(0, 259 - peak(i)));
+  }
+  // Alternate sweep directions so the reconstruction has no directional bias.
+  // Penalize gradients across the stroke more than genuine scene edges.
+  const offsets = [1, -1, W, -W];
+  for (let pass = 0; pass < 7; pass++) {
+    for (let k = 0; k < list.length; k++) {
+      const i = list[pass % 2 ? k : list.length - 1 - k];
+      const max = Math.min(gain[i], Math.max(0, 259 - peak(i)));
+      if (max < 2) continue;
+      const prior = prob[i],
+        expected = gain[i] * prior;
+      let a = 0,
+        best = Infinity;
+      for (let m = 0; m <= 10; m++) {
+        const f = m * max * 0.1;
+        let e =
+          0.34 * Math.abs(f - expected) + 0.095 * Math.min(f, gain[i] - f);
+        for (let u = 0; u < 4; u++) {
+          const j = i + offsets[u],
+            d = guide[i] + f - guide[j] - val[j];
+          e += Math.min(32, Math.sqrt(d * d + 4));
+        }
+        if (e < best) {
+          a = f;
+          best = e;
+        }
+      }
+      val[i] = a;
+    }
+  }
+  const delta = new Int16Array(3 * n);
+  for (const i of list) {
+    const fraction = val[i] / Math.max(0.1, guide[i] - ink);
+    let total = 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const j = i + dy * W + dx;
+        total +=
+          (val[j] / Math.max(0.1, guide[j] - ink)) *
+          (dy ? 1 : 2) *
+          (dx ? 1 : 2);
+      }
+    const luma =
+      0.299 * src[i * 4] + 0.587 * src[i * 4 + 1] + 0.114 * src[i * 4 + 2];
+    for (let c = 0; c < 3; c++)
+      delta[3 * i + c] = Math.round(
+        (luma - ink) * fraction + ((src[i * 4 + c] - luma) * total) / 16,
+      );
+  }
+  return cleanEdges(src, W, n, mask, delta);
+}
+// Keep a long edge behind a small, solid corner badge if opposite
+// boundaries agree in one direction much better than in the other.
+function bridge(src, W, H, mask) {
+  const xs = [],
+    ys = [];
+  for (let i = 0; i < mask.length; i++)
+    if (mask[i]) {
+      xs.push(i % W);
+      ys.push(Math.floor(i / W));
+    }
+  if (xs.length < 1800 || xs.length > W * H * 0.04) return;
+  xs.sort((a, b) => a - b);
+  ys.sort((a, b) => a - b);
+  const l = xs[0],
+    r = xs.at(-1),
+    t = ys[0],
+    b = ys.at(-1);
+  if (
+    l < 5 ||
+    r >= W - 5 ||
+    t < 5 ||
+    b >= H - 5 ||
+    xs.length < (r - l) * (b - t) * 0.48
+  )
+    return;
+  const rows = [],
+    cols = [];
+  for (let j = t; j <= b; j++)
+    for (let i = l; i <= r; i++)
+      if (mask[j * W + i]) {
+        if (!rows[j]) rows[j] = [i, i];
+        rows[j][1] = i;
+        if (!cols[i]) cols[i] = [j, j];
+        cols[i][1] = j;
+      }
+  function distance(i, j) {
+    let v = 0;
+    for (let c = 0; c < 3; c++) v += Math.abs(src[4 * i + c] - src[4 * j + c]);
+    return v / 3;
+  }
+  function cost(spans, stride, cross) {
+    const d = [];
+    for (let k = 0; k < spans.length; k++)
+      if (spans[k]) {
+        const [a, b] = spans[k];
+        d.push(
+          distance(k * cross + (a - 2) * stride, k * cross + (b + 2) * stride),
+        );
+      }
+    d.sort((a, b) => a - b);
+    return d[Math.floor(d.length * 0.55)];
+  }
+  const h = cost(rows, 1, W),
+    v = cost(cols, W, 1);
+  if (Math.min(h, v) > 48 || Math.max(h, v) < Math.min(h, v) * 1.5 + 15) return;
+  const stride = v < h ? W : 1,
+    cross = v < h ? 1 : W,
+    spans = v < h ? cols : rows;
+  const delta = new Int16Array(mask.length * 3);
+  for (let k = 0; k < spans.length; k++)
+    if (spans[k]) {
+      const [a, b] = spans[k],
+        p = k * cross + (a - 2) * stride,
+        q = k * cross + (b + 2) * stride;
+      for (let j = a; j <= b; j++) {
+        const i = k * cross + j * stride;
+        if (!mask[i]) continue;
+        const f = (j - a + 2) / (b - a + 4);
+        for (let c = 0; c < 3; c++)
+          delta[3 * i + c] =
+            Math.round(src[4 * p + c] * (1 - f) + src[4 * q + c] * f) -
+            src[i * 4 + c];
+      }
+    }
+  return delta;
+}

@@ -55,6 +55,7 @@ import {
   detectOverlay,
   recoverCaption,
   matchRepeats,
+  reviewLayers,
   type Shot,
   type Stroke,
   type Tool,
@@ -315,7 +316,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
           Math.max(b[0],d[0])-Math.min(a[0],c[0]) > .29);
       });
       // A partial text trace must not hide a longer model prediction.
-      const candidates = repeated.length ? repeated : safe.filter(mark =>
+      let candidates = repeated.length ? repeated : safe.filter(mark =>
         !lines.includes(mark) || !extra.some(other => {
           if (!safe.includes(other)) return false;
           const [a,b] = mark.points, [c,d] = other.points;
@@ -330,6 +331,11 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         const caption = await recoverCaption(pixels.original, shot.file, candidates[0], ctl.signal);
         if (ctl.signal.aborted) return;
         if (caption) candidates[0] = caption;
+      }
+      if (!repeated.length) {
+        run({action:"scan", progress:.9, index:0, total:1});
+        candidates = await reviewLayers(pixels.original, shot.file, candidates, ctl.signal);
+        if (ctl.signal.aborted) return;
       }
       if (candidates.length) {
         change(candidates);

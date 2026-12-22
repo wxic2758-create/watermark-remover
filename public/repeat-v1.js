@@ -124,7 +124,8 @@ function repeated(data, W, H, boxes, w, h) {
       .filter((p) => p.x >= 0 && p.y >= 0 && p.x + a <= W && p.y + b <= H)
       .slice(0, 14);
 
-    if (full.length < 4 || found.length * a * b > W * H * 1.65) continue;
+    // Reject accidental matches of isolated highlights on a busy photo.
+    if (full.filter(p => p.s > 0.68).length < 3 || full.length < 4 || found.length * a * b > W * H * 1.65) continue;
     // Match short fragments at the edges only when a consensus exists.
     // Each strip is measured against the corresponding end of the template.
     for (const side of [-1, 1]) {
@@ -225,7 +226,7 @@ function repeated(data, W, H, boxes, w, h) {
     }
     // When the same antialiased outline is observed on many textured
     // backgrounds, the low quantile can miss its fringe. Extend by at
-    // most one pixel where the aligned copies have a noisy backdrop.
+    // most two pixels where the aligned copies have a noisy backdrop.
     if (full.length >= 5) {
       let texture = 0,
         samples = 0;
@@ -238,13 +239,20 @@ function repeated(data, W, H, boxes, w, h) {
             samples++;
           }
       }
-      if (texture > samples * 12) {
+      // Fine grain weakens edge gradients. A reliable multi-row match
+      // on a textured surface can support the antialiased fringe.
+      if (texture > samples * 12 && full.filter(p => p.s > 0.71).length >= 5) {
         const core = mask.slice();
         for (let y = 1; y < b - 1; y++)
           for (let x = 1; x < a - 1; x++) {
             const k = y * a + x;
-            if (core[k - 1] || core[k + 1] || core[k - a] || core[k + a])
-              mask[k] = 1;
+            const radius = texture > samples * 14 ? 2 : 1;
+            for (let dy = -radius; dy <= radius; dy++)
+              for (let dx = -radius; dx <= radius; dx++) {
+                if (dx * dx + dy * dy > radius * radius + (radius - 1)) continue;
+                if (x + dx < 0 || x + dx >= a) continue;
+                if (core[k + dy * a + dx]) mask[k] = 1;
+              }
           }
       }
     }
