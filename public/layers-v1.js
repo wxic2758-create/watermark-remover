@@ -1,5 +1,7 @@
 "use strict";
-self.onmessage = async ({ data: { rgba, W, H, base, bytes } }) => {
+self.onmessage = async ({
+  data: { rgba, W, H, base, bytes, native = true },
+}) => {
   try {
     if (
       W < 128 ||
@@ -27,7 +29,7 @@ self.onmessage = async ({ data: { rgba, W, H, base, bytes } }) => {
     const b = predict(model, small, w, h);
     const z = predict(model, rgba, W, H);
     const mask = select(rgba, W, H, z, b, base);
-    if (mask?.axis) {
+    if (mask?.axis || (native && mask?.checkPale)) {
       // The independent estimate is optional. A failed download must not
       // discard the first pass or hold up painting the selection.
       try {
@@ -47,37 +49,40 @@ self.onmessage = async ({ data: { rgba, W, H, base, bytes } }) => {
         const {
           instance: { exports: wide },
         } = await WebAssembly.instantiate(bytes);
-        const view = predict(wide, small, w, h, 4);
-        if (mask.axis.h < 20) {
-          const a = Math.floor(W / 3),
-            b = Math.floor(H / 3),
-            smallest = new Uint8ClampedArray(a * b * 4);
-          for (let y = 0; y < b; y++)
-            for (let x = 0; x < a; x++)
-              for (let c = 0; c < 3; c++) {
-                let value = 0;
-                for (let dy = 0; dy < 3; dy++)
-                  for (let dx = 0; dx < 3; dx++)
-                    value += rgba[((y * 3 + dy) * W + x * 3 + dx) * 4 + c];
-                smallest[4 * (y * a + x) + c] = value / 9;
+        if (mask.checkPale) paleLine(wide, rgba, W, H, mask);
+        else {
+          const view = predict(wide, small, w, h, 4);
+          if (mask.axis.h < 20) {
+            const a = Math.floor(W / 3),
+              b = Math.floor(H / 3),
+              smallest = new Uint8ClampedArray(a * b * 4);
+            for (let y = 0; y < b; y++)
+              for (let x = 0; x < a; x++)
+                for (let c = 0; c < 3; c++) {
+                  let value = 0;
+                  for (let dy = 0; dy < 3; dy++)
+                    for (let dx = 0; dx < 3; dx++)
+                      value += rgba[((y * 3 + dy) * W + x * 3 + dx) * 4 + c];
+                  smallest[4 * (y * a + x) + c] = value / 9;
+                }
+            const alt = predict(wide, smallest, a, b);
+            for (let j = 0; j < h; j++)
+              for (let i = 0; i < w; i++) {
+                const p = j * w + i,
+                  q =
+                    alt[
+                      Math.min(b - 1, Math.floor((j * 2) / 3)) * a +
+                        Math.min(a - 1, Math.floor((i * 2) / 3))
+                    ];
+                view[p] = Math.max(
+                  view[p] * 0.8 + q * 0.2,
+                  q * 0.83 + view[p] * 0.17,
+                );
               }
-          const alt = predict(wide, smallest, a, b);
-          for (let j = 0; j < h; j++)
-            for (let i = 0; i < w; i++) {
-              const p = j * w + i,
-                q =
-                  alt[
-                    Math.min(b - 1, Math.floor((j * 2) / 3)) * a +
-                      Math.min(a - 1, Math.floor((i * 2) / 3))
-                  ];
-              view[p] = Math.max(
-                view[p] * 0.8 + q * 0.2,
-                q * 0.83 + view[p] * 0.17,
-              );
-            }
+          }
+          lineSupport(mask, W, H, view, mask.axis);
+          if (mask.axis.h < 20) mask.delta = liftDark(rgba, W, H, mask, view);
         }
-        lineSupport(mask, W, H, view, mask.axis);
-        if (mask.axis.h < 20) mask.delta = liftDark(rgba, W, H, mask, view);
       } catch {}
     }
     if (!mask || mask.reduce((n, a) => n + a, 0) > W * H * 0.16) throw Error();
@@ -212,18 +217,20 @@ function regions(z, b, W, H) {
 // from the smaller view is not enough to mark an object in the scene.
 function select(rgba, W, H, z, b, base) {
   const { list, heat, gw, gh, cell } = regions(z, b, W, H);
+  for (const o of list) o.caption = lowerType(rgba, heat, W, H, o);
   const good = list.filter(
     (o) =>
-      o.strong >= 130 &&
-      o.agree >= 64 &&
-      ((o.sharp >= 125 &&
-        (o.peak > 5.9 || o.r - o.l > 130 || o.b - o.t > 125)) ||
-        (o.agree >= 280 &&
-          o.strong >= 600 &&
-          o.fine > 230 &&
-          o.coarse > 230 &&
-          o.r - o.l > 125 &&
-          o.b - o.t > 94)),
+      o.caption > 0 ||
+      (o.strong >= 130 &&
+        o.agree >= 64 &&
+        ((o.sharp >= 125 &&
+          (o.peak > 5.9 || o.r - o.l > 130 || o.b - o.t > 125)) ||
+          (o.agree >= 280 &&
+            o.strong >= 600 &&
+            o.fine > 230 &&
+            o.coarse > 230 &&
+            o.r - o.l > 125 &&
+            o.b - o.t > 94))),
   );
   const grid = good.length >= 4 ? tileMask(heat, W, H) : null;
   if (grid) {
@@ -232,6 +239,7 @@ function select(rgba, W, H, z, b, base) {
   }
   const keep = good.filter((o) => {
     if (
+      o.caption === 2 ||
       o.t < H * 0.78 ||
       o.b - o.t > H * 0.11 ||
       o.r - o.l >= W * 0.29 ||
@@ -277,12 +285,13 @@ function select(rgba, W, H, z, b, base) {
       }
     if (r - l > (bottom - t) * 4 && dark > ink * 0.7) return null;
     if (
-      ink > 0 &&
-      agree < ink * 0.018 &&
-      list.every((o) => o.agree < 80) &&
-      ink > 6000
-    )
-      return new Uint8Array(N);
+      ((ink > 6000 && agree < ink * 0.018) || (!ink && list.length >= 3)) &&
+      list.every((o) => o.agree < 80)
+    ) {
+      const blank = new Uint8Array(N);
+      blank.checkPale = (!ink || ink > N * 0.018) && W >= 512 && H >= 384;
+      return blank;
+    }
     return null;
   }
   const ink = new Uint8Array(N),
@@ -331,29 +340,42 @@ function select(rgba, W, H, z, b, base) {
       else added++;
     }
   }
-  if (n && matched > 0 && selected < 0.24 * n && added < 0.045 * n) return null;
-  if (n && matched > n * 0.36 && selected < 0.52 * n && added < n * 0.055)
-    return null;
-  if (n && matched > n * 0.45 && added < matched * 0.36 && selected > n * 0.58)
-    return null;
-  if (n && matched > 0 && selected < n * 0.63 && added < n * 0.11) {
-    let strong = 0,
-      excluded = 0;
-    for (let i = 0; i < N; i++)
-      if (base[i] && !mask[i]) {
-        if (heat[i] > 1) strong++;
-        excluded++;
-      }
-    if (strong > 0.018 * excluded) return null;
+  const confidentLine =
+    keep.length === 1 &&
+    keep[0].caption === 2 &&
+    selected >= 0.25 * n &&
+    matched > selected * 0.7;
+  if (!confidentLine) {
+    if (n && matched > 0 && selected < 0.24 * n && added < 0.045 * n)
+      return null;
+    if (n && matched > n * 0.36 && selected < 0.52 * n && added < n * 0.055)
+      return null;
+    if (
+      n &&
+      matched > n * 0.45 &&
+      added < matched * 0.36 &&
+      selected > n * 0.58
+    )
+      return null;
+    if (n && matched > 0 && selected < n * 0.63 && added < n * 0.11) {
+      let strong = 0,
+        excluded = 0;
+      for (let i = 0; i < N; i++)
+        if (base[i] && !mask[i]) {
+          if (heat[i] > 1) strong++;
+          excluded++;
+        }
+      if (strong > 0.018 * excluded) return null;
+    }
+    if (
+      n &&
+      matched > 0 &&
+      matched < 0.28 * n &&
+      added < 0.19 * n &&
+      keep.every((o) => o.r - o.l < (o.b - o.t) * 2.6)
+    )
+      return null;
   }
-  if (
-    n &&
-    matched > 0 &&
-    matched < 0.28 * n &&
-    added < 0.19 * n &&
-    keep.every((o) => o.r - o.l < (o.b - o.t) * 2.6)
-  )
-    return null;
   if (matched) {
     for (let y = 3; y < H - 3; y++)
       for (let x = 3; x < W - 3; x++) {
@@ -366,7 +388,21 @@ function select(rgba, W, H, z, b, base) {
   if (mask.solidBadge && keep.length === 1)
     mask.delta = bridge(rgba, W, H, mask);
   if (keep.length && keep[0].r - keep[0].l > W * 0.21) {
-    const axis = angle(heat, W, keep[0]);
+    let axis = angle(heat, W, keep[0]);
+    if (
+      !axis &&
+      keep.length === 2 &&
+      keep.every((o) => o.agree > 390 && o.r - o.l > W * 0.17)
+    ) {
+      const [a, b] = keep;
+      if (Math.max(a.l, b.l) - Math.min(a.r, b.r) < W * 0.08)
+        axis = angle(heat, W, {
+          l: Math.min(a.l, b.l),
+          r: Math.max(a.r, b.r),
+          b: Math.max(a.b, b.b),
+          t: Math.min(a.t, b.t),
+        });
+    }
     if (axis) mask.axis = axis;
   }
   return mask;
@@ -595,6 +631,61 @@ function coloredLine(rgba, W, H, o, heat, mask) {
   for (let k of points)
     for (let dy = -2; dy <= 2; dy++)
       for (let dx = -2; dx <= 2; dx++) mask[k + dy * W + dx] = 1;
+}
+
+function lowerType(rgba, heat, W, H, o) {
+  if (
+    o.t < H * 0.78 ||
+    o.b - o.t > H * 0.11 ||
+    o.r - o.l < 1.2 * (o.b - o.t) ||
+    o.agree < 115 ||
+    o.sharp < 50
+  )
+    return;
+  let orange = 0,
+    n = 0,
+    spans = 0,
+    inside = false,
+    neutral = 0,
+    min = H,
+    max = 0;
+  for (let x = o.l; x <= o.r; x++) {
+    let col = 0;
+    for (let y = o.t; y <= o.b; y++) {
+      const i = y * W + x;
+      if (heat[i] < 1.6) continue;
+      let r = rgba[4 * i],
+        g = rgba[4 * i + 1],
+        b = rgba[4 * i + 2];
+      if (r > 155 && r - g > 26 && g - b > 27) orange++;
+
+      if (Math.min(r, g, b) > 150) neutral++;
+      min = Math.min(min, y);
+      max = Math.max(max, y);
+      n++;
+      col++;
+    }
+    const text = col >= 2;
+    if (!inside && text) spans++;
+    inside = text;
+  }
+  // Require a long line of separated glyphs, or the distinctive amber
+  // ink and digit spacing typical of a printed camera timestamp.
+  if (
+    n >= 250 &&
+    orange > n * 0.73 &&
+    spans >= 4 &&
+    o.r - o.l > 3.2 * (max - min)
+  )
+    return spans >= 9 ? 2 : 1;
+  if (
+    n >= 1250 &&
+    spans >= 12 &&
+    neutral > n * 0.56 &&
+    o.r - o.l > 8 * (max - min)
+  )
+    return 2;
+  return 0;
 }
 // Fit one alpha value per repeated pixel, using only the original pixels
 // in the same photo. Each tile votes with the local color of the nearest
@@ -839,12 +930,12 @@ function lineSupport(mask, w, h, view, main) {
 }
 // Estimate dark overlay opacity from the distribution of contrast on
 // either side of a stroke. Keep the source gradients whenever possible.
-function liftDark(src, W, H, mask, view) {
+function liftDark(src, W, H, mask, view, pale = false) {
   const w = W >> 1,
     h = H >> 1,
     size = w * h,
     n = W * H,
-    ink = 18;
+    ink = pale ? 0 : 18;
   const list = [],
     hist = new Float32Array(101);
   let strong = 0,
@@ -859,7 +950,10 @@ function liftDark(src, W, H, mask, view) {
       const j = (y >> 1) * w + (x >> 1);
       if (view[j] < 2.4) continue;
       strong++;
-      if (view[j + size] + view[j + 2 * size] + view[j + 3 * size] < 0.12)
+      if (
+        !pale &&
+        view[j + size] + view[j + 2 * size] + view[j + 3 * size] < 0.12
+      )
         continue;
       dark++;
       if ((x | y) & 1 || x < 20 || y < 20 || x >= W - 20 || y >= H - 20)
@@ -892,12 +986,36 @@ function liftDark(src, W, H, mask, view) {
       mode = k;
     }
   }
-  if (best < weight * 0.85) return;
+  if (best < weight * (pale ? 0.55 : 0.85)) return;
   const amount = mode / (100 - mode);
   const guide = new Float32Array(n),
     val = new Float32Array(n),
     gain = new Float32Array(n),
     prob = new Float32Array(n);
+  // Photographic colors repeat across the scene. In weak regions of
+  // pale marks, compare both hypotheses to the unmarked color palette.
+  const histogram = new Float32Array(32 ** 3);
+  function bin(i, f) {
+    const k = f / Math.max(1, guide[i]);
+    const a = Math.min(31, Math.floor((src[4 * i] * (1 + k)) / 8));
+    const b = Math.min(31, Math.floor((src[4 * i + 1] * (1 + k)) / 8));
+    const c = Math.min(31, Math.floor((src[4 * i + 2] * (1 + k)) / 8));
+    return a * 1024 + b * 32 + c;
+  }
+  if (pale) {
+    for (let i = 0; i < n; i++) if (!mask[i]) histogram[bin(i, 0)]++;
+    for (const step of [1, 32, 1024]) {
+      const old = histogram.slice();
+      for (let i = 0; i < old.length; i++) {
+        const j = ((i / step) | 0) % 32;
+        histogram[i] +=
+          ((j === 0 ? 0 : old[i - step]) + (j === 31 ? 0 : old[i + step])) *
+          0.52;
+      }
+    }
+    for (let i = 0; i < histogram.length; i++)
+      histogram[i] = Math.log(1 + histogram[i]);
+  }
   for (let i = 0; i < n; i++)
     guide[i] =
       0.55 * peak(i) +
@@ -908,6 +1026,14 @@ function liftDark(src, W, H, mask, view) {
       y = Math.floor(i / W),
       j = (y >> 1) * w + (x >> 1);
     const p = 1 / (1 + Math.exp(-view[j]));
+    if (pale) {
+      const f = Math.min(guide[i] * amount, Math.max(0, 258 - peak(i)));
+      const diff = histogram[bin(i, f)] - histogram[bin(i, 0)];
+      prob[i] = 1 / (1 + Math.exp(-view[j] * 0.68 - diff * 1.1));
+      gain[i] = guide[i] * amount;
+      val[i] = f * prob[i];
+      continue;
+    }
     prob[i] = p;
     gain[i] = Math.max(0, (guide[i] - ink) * amount);
     val[i] = Math.min(gain[i] * p, Math.max(0, 259 - peak(i)));
@@ -927,11 +1053,13 @@ function liftDark(src, W, H, mask, view) {
       for (let m = 0; m <= 10; m++) {
         const f = m * max * 0.1;
         let e =
-          0.34 * Math.abs(f - expected) + 0.095 * Math.min(f, gain[i] - f);
+          (pale ? 0.22 : 0.34) * Math.abs(f - expected) +
+          (pale ? 0.33 : 0.095) * Math.min(f, gain[i] - f);
+        if (pale) e -= 7 * histogram[bin(i, f)];
         for (let u = 0; u < 4; u++) {
           const j = i + offsets[u],
             d = guide[i] + f - guide[j] - val[j];
-          e += Math.min(32, Math.sqrt(d * d + 4));
+          e += Math.min(pale ? 59 : 32, Math.sqrt(d * d + 4));
         }
         if (e < best) {
           a = f;
@@ -1037,4 +1165,102 @@ function bridge(src, W, H, mask) {
       }
     }
   return delta;
+}
+// If the normal scales disagree on a large central mark, check the
+// opposite polarity. Require a strong tilted baseline on a neutral view
+// before looking for pale strokes in the shadow detail.
+function paleLine(model, src, W, H, mask) {
+  const w = W >> 2,
+    h = H >> 2;
+  function negative(scale, cap) {
+    const ww = Math.floor(W / scale),
+      hh = Math.floor(H / scale);
+    const data = new Uint8ClampedArray(ww * hh * 4);
+    for (let y = 0; y < hh; y++)
+      for (let x = 0; x < ww; x++)
+        for (let c = 0; c < 3; c++) {
+          let s = 0;
+          for (let j = 0; j < scale; j++)
+            for (let i = 0; i < scale; i++)
+              s += src[((y * scale + j) * W + scale * x + i) * 4 + c];
+          data[(y * ww + x) * 4 + c] = 255 - Math.min(cap, s / (scale * scale));
+        }
+    return predict(model, data, ww, hh);
+  }
+  const estimate = negative(4, 255);
+  let n = 0,
+    x = 0,
+    y = 0,
+    xx = 0,
+    xy = 0,
+    yy = 0,
+    sharp = 0,
+    peak = 0;
+  for (let i = 0; i < estimate.length; i++) {
+    if (estimate[i] < 2.4) continue;
+    n++;
+    const u = i % w,
+      v = Math.floor(i / w);
+    x += u;
+    y += v;
+    xx += u * u;
+    xy += u * v;
+    yy += v * v;
+    if (estimate[i] > 4.8) sharp++;
+    peak = Math.max(peak, estimate[i]);
+  }
+  if (n < 150 || sharp < 45 || peak < 7 || n > w * h * 0.07) return;
+  x /= n;
+  y /= n;
+  const slope = (xy / n - x * y) / (xx / n - x * x);
+  const radius = Math.sqrt(
+    Math.max(0, yy / n - y * y - slope * (xy / n - x * y)),
+  );
+  if (
+    !Number.isFinite(radius) ||
+    y < h * 0.25 ||
+    y > h * 0.73 ||
+    x < w * 0.17 ||
+    x > w * 0.83 ||
+    Math.abs(slope) < 0.055 ||
+    Math.abs(slope) > 0.75 ||
+    radius < 2 ||
+    radius > h * 0.07
+  )
+    return;
+  const view = negative(3, 150),
+    small = Math.floor(W / 3);
+  const ids = [],
+    combined = new Float32Array((W >> 1) * (H >> 1)).fill(-10);
+  for (let j = 3; j < H - 3; j++)
+    for (let u = 3; u < W - 3; u++) {
+      if (Math.abs(j / 4 - y - slope * (u / 4 - x)) > radius * 4.5 + 4)
+        continue;
+      const a = estimate[(j >> 2) * w + (u >> 2)],
+        b = view[Math.floor(j / 3) * small + Math.floor(u / 3)];
+      combined[(j >> 1) * (W >> 1) + (u >> 1)] = b * 0.75 + a * 0.45 - 0.9;
+      if (
+        ((b > 0.6 && a > -3.4) || (a > 1.6 && b > -0.7)) &&
+        Math.min(
+          src[4 * (j * W + u)],
+          src[4 * (j * W + u) + 1],
+          src[4 * (j * W + u) + 2],
+        ) > 72
+      )
+        ids.push(j * W + u);
+    }
+  if (ids.length < 0.004 * W * H || ids.length > 0.055 * W * H) return;
+  for (let i of ids)
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        if (dx * dx + dy * dy <= 5) mask[i + dy * W + dx] = 1;
+  const inverted = new Uint8ClampedArray(src.length);
+  for (let i = 0; i < src.length; i++) inverted[i] = 255 - src[i];
+  const delta = liftDark(inverted, W, H, mask, combined, true);
+  if (!delta) {
+    mask.fill(0);
+    return;
+  }
+  for (let i = 0; i < delta.length; i++) delta[i] = -delta[i];
+  mask.delta = delta;
 }

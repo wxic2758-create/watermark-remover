@@ -81,3 +81,27 @@ assert.equal(worker.tileMask(new Float32Array(n), W, H), undefined);
 console.log(
   "Layer review passed, including odd sizes, blank input, partial grid and color restoration.",
 );
+
+// Reject ordinary price strings. Allow sustained bright lettering
+// and two groups of amber digits without recognizing the literal text.
+function caption(spans, rgb) {
+  const z = new Float32Array(n);
+  const pixels = new Uint8ClampedArray(4 * n);
+  for (let k = 0; k < spans; k++)
+    for (let y = H - 36; y < H - 18; y++)
+      for (let x = 15 + k * 16; x < 26 + k * 16; x++) {
+        z[y * W + x] = 6;
+        pixels.set(rgb, 4 * (y * W + x));
+      }
+  return worker.lowerType(pixels, z, W, H, {
+    l: 12,
+    r: 12 + spans * 16,
+    t: H - 37,
+    b: H - 17,
+    agree: 230,
+    sharp: 120,
+  });
+}
+assert.ok(!caption(7, [255, 255, 255]));
+assert.equal(caption(10, [231, 152, 59]), 2);
+assert.equal(caption(15, [245, 245, 245]), 2);

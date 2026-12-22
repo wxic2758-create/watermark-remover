@@ -967,7 +967,7 @@ export async function reviewLayers(
       };
       loadLayerWeights()
         .then((bytes) => {
-          if (!done) worker.postMessage({ rgba, W, H, base, bytes }, [rgba.buffer, base.buffer]);
+          if (!done) worker.postMessage({ rgba, W, H, base, bytes, native: scale === 1 }, [rgba.buffer, base.buffer]);
         })
         .catch(stop);
     });
