@@ -108,8 +108,14 @@ function validPrice(price) {
 }
 
 function matches(order, providerOrder) {
-  return providerOrder?.orderMerchantExternalId === order.id &&
-    providerOrder.metadata?.wmrnOrder === order.id && providerOrder.metadata?.wmrnProduct === order.product_id;
+  if (providerOrder?.orderMerchantExternalId !== order.id) return false;
+  let metadata = providerOrder.metadata;
+  // Waffo's GraphQL metadata scalar can hold the JSON-encoded object.
+  if (typeof metadata === 'string') {
+    try { metadata = JSON.parse(metadata); }
+    catch { return false; }
+  }
+  return metadata?.wmrnOrder === order.id && metadata?.wmrnProduct === order.product_id;
 }
 
 async function webhook(request, config) {

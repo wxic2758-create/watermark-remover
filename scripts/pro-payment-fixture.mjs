@@ -85,7 +85,7 @@ export function fixture() {
     const data = order.data;
     const priceSnapshot = { currency: 'USD', subtotal: '4.99', taxAmount: '0.37', total: '5.36', discountAmount: '0.00' };
     return Response.json({ data: { onetimeOrders: [{ id: data.orderId, status: data.orderStatus, currency: 'USD',
-      orderMerchantExternalId: body.variables.ref, metadata: order.body.metadata, priceSnapshot }], payments: [{
+      orderMerchantExternalId: body.variables.ref, metadata: JSON.stringify(order.body.metadata), priceSnapshot }], payments: [{
       id: data.paymentId, orderId: data.orderId, status: 'succeeded', orderMerchantExternalId: body.variables.ref,
       refundStatus: order.refunded ? 'refunded' : 'none', snapshotAmountDetails: priceSnapshot,
     }] } });
