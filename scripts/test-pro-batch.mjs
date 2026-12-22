@@ -114,6 +114,10 @@ async function freeFlow(browser, config, tag, extra) {
     await start();
     await p.locator("#photo").setInputFiles(files(13));
     await p.getByText("13 photos selected · 2 free batches · 1 waiting", { exact: true }).waitFor();
+    const offer = p.getByRole("dialog", { name: "Your batch options" });
+    await offer.getByRole("heading", { name: "13 photos selected" }).waitFor();
+    await capture(p, tag + "-offer");
+    await button(p, "Continue free in batches").click();
     await button(p, "Remove").waitFor();
     await capture(p, tag + "-queue");
     await button(p, "Apply to batch").click();
@@ -122,10 +126,7 @@ async function freeFlow(browser, config, tag, extra) {
     assert.equal(Object.keys(zip).length, 12);
     await Promise.all(Object.values(zip).map(dimensions));
     await button(p, "Open next free batch").click();
-    await p.getByRole("dialog", { name: "Pro · Coming soon" }).waitFor();
-    await p.getByText("$4.99 for 7 days", { exact: true }).scrollIntoViewIfNeeded();
-    await capture(p, tag + "-offer");
-    await button(p, "Continue free").click();
+    await offer.waitFor({ state: "hidden" });
     await button(p, "Preview replacement logo").click();
     await p.getByRole("checkbox").check();
     await p.locator('dialog input[type="file"]').setInputFiles({ name: "mylogo.png", mimeType: "image/png", buffer: logo });
@@ -138,13 +139,13 @@ async function freeFlow(browser, config, tag, extra) {
     await button(p, "Remove new logo").click();
     assert.equal(await p.getByAltText("New logo").count(), 0);
     await button(p, "Interested in replacing logos in a batch?").click();
-    await button(p, "I’m interested at $4.99").click();
+    await button(p, "I’m interested in Pro").click();
     await button(p, "Close").click();
     await dimensions(await download(p, "Download"));
-    await start("/pricing/");
-    await p.getByText("$4.99 for 7 days", { exact: true }).scrollIntoViewIfNeeded();
-    await button(p, "I’m interested at $4.99").click();
+    await p.getByRole("banner").getByRole("link", { name: "Pricing" }).click();
+    await p.getByRole("heading", { name: "Photo editor pricing" }).waitFor();
     await capture(p, tag + "-pricing");
+    await button(p, "I’m interested in Pro").click();
     await start();
     await p.locator("#photo").setInputFiles([files(1)[0]]);
     await button(p, "Preview replacement logo").waitFor();
@@ -156,15 +157,53 @@ async function freeFlow(browser, config, tag, extra) {
         await start();
         await p.locator("#photo").setInputFiles(files(n));
         if (n > 12) {
+          await offer.getByRole("heading", { name: `${n} photos selected` }).waitFor();
+          assert.match(await offer.innerText(), new RegExp(`${Math.ceil(n / 100)} queue${n > 100 ? "s" : ""}`));
+          await capture(p, tag + `-${n}-offer`);
+          await p.keyboard.press("Escape");
+          await offer.waitFor({ state: "hidden" });
           for (let left = n - 12; left > 0; left -= 12) {
             await p.getByText(`${n} photos selected · ${Math.ceil(n / 12)} free batches · ${left} waiting`, { exact: true }).waitFor();
             await button(p, "Open next free batch").click();
-            const offer = p.getByRole("dialog", { name: "Pro · Coming soon" });
-            if (await offer.isVisible()) await button(p, "Continue free").click();
+            await offer.waitFor({ state: "hidden" });
           }
           await p.getByText(`${n} photos selected · ${Math.ceil(n / 12)} free batches`, { exact: true }).waitFor();
-        } else await p.locator("[data-repair]").waitFor();
+        } else {
+          await p.locator("[data-repair]").waitFor();
+          assert.equal(await offer.count(), 0);
+        }
       }
+      await start();
+      await p.locator("#photo").setInputFiles(files(12));
+      await p.getByRole("button", { name: /Add photos/ }).waitFor();
+      const chooser = p.waitForEvent("filechooser");
+      await p.getByRole("button", { name: /Add photos/ }).click();
+      await (await chooser).setFiles(files(1));
+      await offer.waitFor();
+      const pricingPopup = p.waitForEvent("popup");
+      await offer.getByRole("link", { name: /Compare plans/ }).click();
+      const plans = await pricingPopup;
+      await plans.getByRole("heading", { name: "Photo editor pricing" }).waitFor();
+      await plans.close();
+      await offer.getByRole("button", { name: "Close" }).click();
+      assert.equal(await offer.count(), 0);
+      await p.locator("#photo").setInputFiles(files(1));
+      await p.getByText("14 photos selected · 2 free batches · 2 waiting", { exact: true }).waitFor();
+      assert.equal(await offer.count(), 0);
+      await start();
+      await p.locator("#photo").setInputFiles(files(1));
+      await button(p, "Preview replacement logo").waitFor();
+      await p.evaluate((encoded) => {
+        const bytes = Uint8Array.from(atob(encoded), (v) => v.charCodeAt(0));
+        const transfer = new DataTransfer();
+        for (let i = 0; i < 12; i++) transfer.items.add(new File([bytes], `demo-${i}.png`, { type: "image/png" }));
+        window.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, cancelable: true }));
+      }, marked.toString("base64"));
+      await offer.getByRole("heading", { name: "13 photos selected" }).waitFor();
+      await start();
+      await p.locator("#photo").setInputFiles([...files(12), bad]);
+      await p.locator("[data-repair]").waitFor();
+      assert.equal(await offer.count(), 0);
       await start("/privacy/");
       await button(p, "Turn off session replay").click();
       const before = requests.filter((e) => e.name === "selection_size").length;
@@ -176,7 +215,7 @@ async function freeFlow(browser, config, tag, extra) {
     const names = requests.map(({ name }) => name);
     for (const event of ["selection_size", "free_second_batch", "repeat_editor", "logo_preview", "pro_offer_seen", "pro_interest", "pro_continue_free", "study_export"])
       assert.ok(names.includes(event), `${tag}: ${event}`);
-    assert.equal(requests.filter((e) => e.name === "pro_offer_seen" && e.props.source === "second_batch").length, 1);
+    assert.equal(requests.filter((e) => e.name === "pro_offer_seen" && e.props.source === "over_limit").length, 1);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ tag, zipImages: Object.keys(zip).length, requests: requests.length, errors }));
   } finally { await ctx.close(); }
@@ -193,7 +232,9 @@ async function advancedFlow(browser, config, tag, count) {
       await p.locator("#photo").setInputFiles(files(13));
       const queue = p.getByText("13 photos selected · 2 free batches · 1 waiting", { exact: true });
       await queue.waitFor();
+      await p.getByRole("dialog", { name: "Your batch options" }).waitFor();
       if (logoEntry) {
+        await button(p, "Continue free in batches").click();
         await button(p, "Apply to batch").click();
         await button(p, "Repair 12 photos").click();
         await button(p, "Preview replacement logo").click();
@@ -202,8 +243,8 @@ async function advancedFlow(browser, config, tag, count) {
         await p.getByAltText("New logo").waitFor();
         await p.getByRole("slider", { name: /Opacity/ }).fill("60");
         await button(p, "Interested in replacing logos in a batch?").click();
-      } else await button(p, "Pro batch and pass").click();
-      await button(p, "Prepare $4.99 checkout").click();
+      }
+      await button(p, "Buy Pro for $4.99").click();
       const link = p.getByRole("link", { name: "Continue to Waffo checkout" });
       await link.waitFor();
       await capture(p, tag + "-checkout");
@@ -222,7 +263,7 @@ async function advancedFlow(browser, config, tag, count) {
       await button(p, "Check payment status").click();
       await p.getByText("Pro is active until", { exact: false }).waitFor();
       await capture(p, tag + "-active");
-      await button(p, "Continue free").click();
+      await button(p, logoEntry ? "Continue free" : "Continue free in batches").click();
       if (logoEntry) {
         await p.getByAltText("New logo").waitFor();
         await button(p, "Back to result").click();
@@ -248,6 +289,10 @@ async function advancedFlow(browser, config, tag, count) {
       await p.getByRole("checkbox", { name: /permission/ }).check();
     };
     await enter();
+    if (paid) {
+      await button(p, "Use 13 editor photos").click();
+      await button(p, "Start with 13 photos").waitFor();
+    }
     await p.getByRole("dialog").getByLabel("Choose photos", { exact: true }).setInputFiles(files(101));
     await p.getByRole("status").filter({ hasText: "Choose at most 100" }).waitFor();
     const input = files(count);

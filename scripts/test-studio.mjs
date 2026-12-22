@@ -388,7 +388,7 @@ async function suite(browser, engine) {
     await btn(pasted, "Undo").click();
     assert(await sendPhotos(pasted, "drop", 11));
     await pasted.locator(".film button:nth-child(12)").waitFor();
-    assert(await btn(pasted, "Add photos").isDisabled());
+    assert(await btn(pasted, "Add photos").isEnabled());
     await btn(pasted, "Rectangle").click();
     await draw(pasted, [0.18, 0.24], [0.38, 0.34]);
     await btn(pasted, "Apply to batch").click();

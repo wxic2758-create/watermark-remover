@@ -271,6 +271,7 @@ export default function AdvancedBatch({ close, queued, expiry, authorizeAction, 
     });
   }
 
+  const editorFiles = queued?.() ?? [];
   const title = expiry ? "Pro batch workspace" : "Local advanced batch test";
   return (
     <Modal label={title} close={leave} styleName="logo-modal advanced-batch">
@@ -295,11 +296,16 @@ export default function AdvancedBatch({ close, queued, expiry, authorizeAction, 
           <input type="file" multiple {...{ webkitdirectory: "" }}
             onChange={(e) => { pick(e.target.files, true); e.target.value = ""; }} />
         </label>
-        {queued && queued().length > 0 && <button type="button" className="button subtle" onClick={() => {
-          const files = queued();
-          if (files.length + items.length > 100) { say("Keep up to 100 photos in one local job."); return; }
-          select([...files]);
-        }}>Use photos waiting in free batches</button>}
+        {editorFiles.length > 0 && <div className="dialog-actions">
+          {Array.from({ length: Math.ceil(editorFiles.length / 100) }, (_, index) => {
+            const files = editorFiles.slice(index * 100, index * 100 + 100);
+            return <button key={index} type="button" className="button subtle" onClick={() => {
+              if (files.length + items.length > 100) { say("Clear or export the current Pro job before importing these photos."); return; }
+              select(files);
+              say("");
+            }}>{editorFiles.length <= 100 ? `Use ${files.length} editor photos` : `Use editor photos ${index * 100 + 1}–${index * 100 + files.length}`}</button>;
+          })}
+        </div>}
         <p>On a phone, use Choose photos and select multiple items from Files or Photos.</p>
         {selected.length > 0 && <button type="button" className="button subtle" disabled={items.length + selected.length > 100}
           onClick={() => task(async (local, signal) => {

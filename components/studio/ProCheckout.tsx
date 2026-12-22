@@ -4,9 +4,10 @@ import "@/app/pro-checkout.css";
 import { useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { passExpiry, ProJob, proRequest, type ProStatus } from "./pro-access";
 
-export default function ProCheckout({ fallback, close }: {
+export default function ProCheckout({ fallback, close, embedded = false }: {
   fallback: ReactNode;
   close?: () => void;
+  embedded?: boolean;
 }) {
   const job = useContext(ProJob);
   const [state, setStatus] = useState<ProStatus>();
@@ -63,14 +64,15 @@ export default function ProCheckout({ fallback, close }: {
   }
 
   if (!state) return <p role="status">{statusFailed ? "Pro status is temporarily unavailable. The free editor is available." : "Checking Pro availability…"}</p>;
-  if (!state.available && (!state.mode || state.state === "none")) return fallback;
+  if (!state.mode) return fallback;
   const { state: phase } = state;
   const active = phase === "active";
   return <div className="pro-checkout" data-clarity-mask="true">
-    <h2>{state.mode === "test" ? "Pro · Test checkout" : "Pro · 7-day pass"}</h2>
+    {!state.available && phase === "none" && fallback}
+    {(!embedded || state.mode === "test") && <h2>{state.mode === "test" ? "Pro · Test checkout" : "Pro · 7-day pass"}</h2>}
     {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
-    {active ? <p role="status">Pro is active until <strong>{passExpiry(state)}</strong> in your local time.</p> : <>
-      <p><strong>$4.99 USD for 7 days</strong> · One payment plus applicable tax. Your 168 hours start when payment is confirmed.</p>
+    {active ? <p role="status">Pro is active until <strong>{passExpiry(state)}</strong> in your local time.</p> : !embedded && <>
+      <p><strong>$4.99 USD for 7 days</strong>. Checkout shows your payment currency and applicable tax. Your 168 hours start when payment is confirmed.</p>
       {phase !== "pending" && <p>Work with up to 100 photos, folders, templates, batch review, replacement logos and full-size ZIPs.</p>}
     </>}
     {phase === "pending" && <p role="status">Waiting for payment confirmation. If you already paid, check again here.</p>}
@@ -82,11 +84,11 @@ export default function ProCheckout({ fallback, close }: {
     <div className={close ? "dialog-actions" : "doc-actions"}>
       {active && (job ? <button className="button dark" type="button" onClick={() => { close?.(); job.openBatch(); }}>Open Pro batch workspace</button> :
         <a className="button dark" href="/#pro-access">Open Pro batch workspace</a>)}
-      {state.available && !active && phase !== "pending" && <button className="button dark" type="button" disabled={busy} onClick={prepare}>Prepare $4.99 checkout</button>}
+      {state.available && !active && phase !== "pending" && <button className="button dark" type="button" disabled={busy} onClick={prepare}>Buy Pro for $4.99</button>}
       {state.checkoutUrl && <a className="button dark" href={state.checkoutUrl} target="_blank" rel="noopener noreferrer">Continue to Waffo checkout</a>}
       {phase === "pending" && <button className="button subtle" type="button" disabled={busy}
         onClick={() => void act(reconcile, "Payment status is temporarily unavailable.")}>Check payment status</button>}
-      {close && <button className="button subtle" type="button" onClick={close}>Continue free</button>}
+      {close && !embedded && <button className="button subtle" type="button" onClick={close}>Continue free</button>}
     </div>
     <div className="pro-recovery-actions">
     {(active || phase === "pending") && <p><button type="button" className="button subtle" disabled={busy}

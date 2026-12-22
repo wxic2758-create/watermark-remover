@@ -16,13 +16,6 @@ const Checkout = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => impor
 const ProModal = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("../studio/Modal").then(({ Modal }) => ({ default: Modal }))) : null;
 const freeLimit = 12;
 
-function showSecondBatchOffer() {
-  try {
-    if (sessionStorage.getItem("wmrn.second-batch-offer")) return false;
-    sessionStorage.setItem("wmrn.second-batch-offer", "1");
-  } catch { /* The in-page batch counter still prevents a repeat prompt. */ }
-  return true;
-}
 type WorkbenchView = (typeof import("../studio/Workbench"))["default"];
 type LabDemo = `lab-${Sample}`;
 type Demo = Sample | "batch" | "date" | LabDemo;
@@ -67,7 +60,9 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
   const operating = useRef(false);
   const pending = useRef<File[]>([]);
   const [queue, setQueue] = useState({ selected: 0, remaining: 0 });
-  const [secondOffer, setSecondOffer] = useState(false);
+  const [limitOffer, setLimitOffer] = useState<number>();
+  const offered = useRef(false);
+  const finished = useRef(0);
   const logoDraft = useRef<LogoDraft>(undefined);
   const [proDialog, setProDialog] = useState(false);
   const [proWorkspace, setProWorkspace] = useState(false);
@@ -85,6 +80,8 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
       logoDraft.current = draft.logoDraft;
       setSession((current) => current.photos.length ? current : { photos: draft.photos, active: draft.active });
       pending.current = draft.pending;
+      finished.current = Math.max(0, draft.selected - draft.photos.length - draft.pending.length);
+      offered.current = draft.selected > freeLimit;
       setQueue({ selected: draft.selected, remaining: draft.pending.length });
     }).catch(() => say("This browser couldn’t restore the local checkout draft."));
     return () => { holder.canceled = true; };
@@ -100,44 +97,46 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
       if (locked.current || operating.current || !files.length) return;
       started.current = true;
       const base = advance ? 0 : count;
-      let group = files;
-      if (typeof files === "string") {
-        if (base + (files === "batch" ? 3 : 1) > freeLimit) {
-          say(t.tooMany);
-          return;
-        }
-        study("selection_size", "sample", { band: sizeBand(files === "batch" ? 3 : 1) });
-      } else {
-        if (!advance) study("selection_size", "file", { band: sizeBand(files.length) });
-        const combined = advance ? files : [...pending.current, ...files];
-        group = combined.slice(0, freeLimit - base);
-        pending.current = combined.slice(freeLimit - base);
-        setQueue((previous) => ({
-          selected: advance ? previous.selected : base + combined.length,
-          remaining: pending.current.length,
-        }));
-        if (!group.length) return;
+      if (typeof files === "string" && base + (files === "batch" ? 3 : 1) > freeLimit) {
+        say(t.tooMany);
+        return;
       }
-      const amount = typeof group === "string" ? (group === "batch" ? 3 : 1) : group.length;
       locked.current = true;
       loading(true);
       say("");
       try {
-        // Fetch the editor alongside the selected photo, never on a landing-only visit.
-        let ready: WorkbenchView | undefined;
-        if (!base) {
-          void loadWorkbench()
-            .then((module) => {
-              ready = module.default;
-            })
-            .catch(() => {}); // The lazy component can retry if still needed.
-        }
-        const [{ openFile, openSample, openLab, errorText, readSelection }, inputs] = await Promise.all([
-          import("../studio/photos"),
-          typeof group === "string" && !isLab(group) ? sampleInputs(group, early) : [],
-        ]);
-        const next: Shot[] = [];
+        let group = files;
+        let selected = 0;
         const errors = new Set<string>();
+        let ready: WorkbenchView | undefined;
+        if (!base) void loadWorkbench().then((module) => { ready = module.default; }).catch(() => {});
+        const [photoTools, inputs] = await Promise.all([
+          import("../studio/photos"),
+          typeof files === "string" && !isLab(files) ? sampleInputs(files, early) : [],
+        ]);
+        const { openFile, openSample, openLab, errorText, readSelection } = photoTools;
+        if (typeof files === "string") {
+          study("selection_size", "sample", { band: sizeBand(files === "batch" ? 3 : 1) });
+        } else {
+          if (!advance) study("selection_size", "file", { band: sizeBand(files.length) });
+          let combined = advance ? files : [...pending.current, ...files];
+          if (!advance && !offered.current && base + combined.length > freeLimit) {
+            const { checkPhotoInput } = await import("@/lib/repair/input");
+            const eligible: File[] = [];
+            for (const file of combined) {
+              try { await checkPhotoInput(file); eligible.push(file); }
+              catch (error) { errors.add(errorText(error)); }
+            }
+            combined = eligible;
+          }
+          if (advance) finished.current += count;
+          group = combined.slice(0, freeLimit - base);
+          pending.current = combined.slice(freeLimit - base);
+          selected = finished.current + base + combined.length;
+          setQueue({ selected, remaining: pending.current.length });
+        }
+        const amount = typeof group === "string" ? (group === "batch" ? 3 : 1) : group.length;
+        const next: Shot[] = [];
         if (typeof group === "string") {
           if (isLab(group)) {
             next.push(await openLab(group.slice(4) as Sample));
@@ -165,7 +164,16 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
             errors.add(t.storageError);
           }
         }
-        if (errors.size) say([...errors].join(" "));
+        if (errors.size) {
+          say([...errors].join(" "));
+          if (typeof group !== "string" && next.length < amount) {
+            setQueue({ selected: selected - (amount - next.length), remaining: pending.current.length });
+          }
+        }
+        if (!advance && !errors.size && !offered.current && selected > freeLimit && pending.current.length) {
+          offered.current = true;
+          setLimitOffer(base + amount + pending.current.length);
+        }
         if (next.length) {
           // Skip a second Suspense wait when the editor arrived first. Never
           // change component identity after mounting an editing session.
@@ -180,7 +188,6 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
             rememberEditorUse();
             if (!base && ++fileBatches.current === 2) {
               study("free_second_batch", "file");
-              setSecondOffer(showSecondBatchOffer());
             }
           }
           window.scrollTo({ top: 0, behavior: "instant" });
@@ -337,7 +344,16 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
             queue={batchQueue}
             nextBatch={queue.remaining ? nextBatch : undefined}
             say={say}
-            update={(photos, active) => setSession({ photos, active })}
+            update={(photos, active) => {
+              if (photos.length < count) {
+                if (!photos.length && !pending.current.length) {
+                  finished.current = 0;
+                  offered.current = false;
+                }
+                setQueue({ selected: finished.current + photos.length + pending.current.length, remaining: pending.current.length });
+              }
+              setSession({ photos, active });
+            }}
           />
         </Suspense>
       ) : guide ? (
@@ -362,14 +378,14 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
           <Checkout fallback={<p>Pro checkout is currently unavailable. You can keep using all free editing and export tools.</p>} close={() => setProDialog(false)} />
         </ProModal></Suspense>}
       </div>}
-      {ProWorkspace && proWorkspace && <Suspense fallback={null}><ProWorkspace close={() => setProWorkspace(false)} queued={() => pending.current} /></Suspense>}
+      {ProWorkspace && proWorkspace && <Suspense fallback={null}><ProWorkspace close={() => setProWorkspace(false)} queued={() => [...photos.filter((shot) => !shot.sample).map((shot) => new File([shot.file], shot.name, { type: shot.file.type })), ...pending.current]} /></Suspense>}
       {!count && queue.remaining > 0 && (
         <div className="wrap">
           {batchQueue}
           <button type="button" className="button subtle" disabled={busy} onClick={nextBatch}>Open next free batch</button>
         </div>
       )}
-      {secondOffer && <Suspense fallback={null}><ProOffer source="second_batch" audience="file" close={() => setSecondOffer(false)} /></Suspense>}
+      {limitOffer && <Suspense fallback={null}><ProOffer source="over_limit" audience="file" selected={limitOffer} close={() => setLimitOffer(undefined)} /></Suspense>}
     </section>
   );
   if (process.env.NEXT_PUBLIC_PRO_CHECKOUT !== "1") return editor;

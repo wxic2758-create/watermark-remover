@@ -35,10 +35,14 @@ function studyProps(name, fields) {
   if (!['file','sample','pricing'].includes(fields.audience)) return null;
   const props = { audience: fields.audience };
   if (name.startsWith('pro_')) {
-    if (!['second_batch','batch_logo','pricing'].includes(fields.source) ||
+    if (!['second_batch','over_limit','batch_logo','pricing'].includes(fields.source) ||
         (fields.source === 'pricing') !== (fields.audience === 'pricing')) return null;
     props.source = fields.source;
     props.offer = '7d_499';
+    if (fields.source === 'over_limit') {
+      if (fields.audience !== 'file' || !['13-24','25-79','80','81-99','100','101+'].includes(fields.band)) return null;
+      props.band = fields.band;
+    }
   } else if (fields.audience === 'pricing') return null;
   if (name === 'selection_size') {
     if (!['1','2-12','13-24','25-79','80','81-99','100','101+'].includes(fields.band)) return null;

@@ -268,6 +268,15 @@ async function inspect(file: Blob) {
   }
 }
 
+export async function checkPhotoInput(file: Blob) {
+  const info = await inspect(file);
+  checkSize(info.width, info.height);
+  if (info.mime === "image/avif") {
+    const canvas = await decode(file);
+    canvas.width = canvas.height = 1;
+  }
+}
+
 export function blank(width: number, height: number) {
   const canvas = document.createElement("canvas");
   canvas.width = width;

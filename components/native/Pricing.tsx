@@ -1,7 +1,72 @@
-import { Frame } from "./Frame";
+import { Check, ShieldCheck } from "lucide-react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Frame, Questions } from "./Frame";
 import type { NativeRouteProps } from "./registry";
 import { PricingOffer } from "../studio/ProOffer";
 
+const styles = readFileSync(join(process.cwd(), "app/pricing.css"), "utf8");
+
+const features = [
+  ["Photo limit per batch or queue", "12 photos", "100 photos"],
+  ["Original-size downloads", "Photos and batch ZIP", "Photos and grouped ZIPs"],
+  ["Selections", "One saved selection", "Multiple named templates"],
+  ["Replacement logos", "Preview on one photo", "Preview, then apply to groups"],
+  ["Workflow", "Review each batch", "Folder import, flagged-result review, pause, resume and retry"],
+  ["Image privacy", "Photos stay on your device", "Photos and logos stay on your device"],
+];
+
 export default function Pricing(props: NativeRouteProps) {
-  return <Frame {...props}><PricingOffer /></Frame>;
+  return <Frame {...props}>
+    <style>{styles}</style>
+    <div className="wrap pricing-page">
+      <header className="pricing-heading">
+        <h1>{props.content.h1}</h1>
+        <p>{props.content.heroText}</p>
+      </header>
+      <div className="plan-grid">
+        <section className="plan-card" aria-labelledby="free-plan">
+          <h2 id="free-plan">Free</h2>
+          <p className="plan-price">$0 <span>Always available</span></p>
+          <ul className="plan-benefits">
+            <li><Check />Edit up to 12 photos at a time</li>
+            <li><Check />Queue more and continue in free batches</li>
+            <li><Check />Save original-size photos and ZIPs</li>
+            <li><Check />Preview a replacement logo on one photo</li>
+          </ul>
+          <div className="plan-action"><a className="button subtle" href="/#editor">Open free editor</a></div>
+        </section>
+        <section className="plan-card featured-plan" aria-labelledby="pro-plan">
+          <h2 id="pro-plan">Pro</h2>
+          <p className="plan-price">$4.99 <span>USD / 7 days</span></p>
+          <p className="plan-note">One payment. No automatic renewal.</p>
+          <ul className="plan-benefits">
+            <li><Check />Queue up to 100 photos or choose a folder</li>
+            <li><Check />Keep multiple templates and focus review on flagged results</li>
+            <li><Check />Preview a logo, then apply it to groups</li>
+            <li><Check />Pause, resume or retry without starting over</li>
+          </ul>
+          <PricingOffer />
+        </section>
+      </div>
+      <aside className="plan-example"><ShieldCheck aria-hidden="true" /><div>
+        <h2>80 photos can go into one Pro queue</h2>
+        <p>Free handles the same selection in seven batches. With Pro you queue once and work through smaller groups on your device. Both plans keep every export at its original pixel dimensions.</p>
+      </div></aside>
+      <section className="plan-compare" aria-labelledby="compare-title">
+        <h2 id="compare-title">Compare Free and Pro</h2>
+        <table>
+          <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
+          <tbody>{features.map(([name, free, pro]) => <tr key={name}><th scope="row">{name}</th><td>{free}</td><td>{pro}</td></tr>)}</tbody>
+        </table>
+      </section>
+      <section className="plan-details" aria-labelledby="pass-details">
+        <h2 id="pass-details">The 7-day pass</h2>
+        <p>Access starts after payment is confirmed and ends 168 hours later. Checkout shows the currency you’ll pay in, any conversion charges and applicable taxes.</p>
+        <p>Keep your private recovery code to restore active access in a different browser. Photos and local projects stay in the browser where you worked on them.</p>
+        <p>For a refund or help with a charge, <a href="/contact/#payment-support">contact support</a> with the Waffo order reference from your receipt. Waffo reviews requests under its policy and applicable law. <a href="/terms/#pro-terms">Purchase and refund terms</a></p>
+      </section>
+    </div>
+    <Questions faq={props.content.faq} />
+  </Frame>;
 }

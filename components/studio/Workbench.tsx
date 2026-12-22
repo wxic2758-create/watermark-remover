@@ -628,7 +628,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
         <button
           type="button"
           className="button small subtle"
-          disabled={blocked || photos.length >= limit}
+          disabled={blocked}
           onClick={choose}
         >
           <ImagePlus size={17} />

@@ -75,6 +75,7 @@ export function HeaderContents({ path }: { path: string }) {
           <a href="/#faq">{t.faq}</a>
         </nav>
         <div className="header-actions">
+          <a className="nav-price" href="/pricing/" aria-current={path === "/pricing/" ? "page" : undefined}>Pricing</a>
           <button
             type="button"
             className="share-tool"

@@ -6,6 +6,11 @@
   "ctas": [],
   "sections": [
     {
+      "id": "support-email",
+      "title": "Email support",
+      "body": "Email [hello@watermarkremovernow.com](mailto:hello@watermarkremovernow.com) or use the contact form on this page."
+    },
+    {
       "id": "payment-support",
       "title": "Payment and access help",
       "body": "For a Pro payment, access or refund request, use the email address from checkout and include the Waffo order reference and a short description. You can find the reference on your receipt. Keep your recovery code, card details, photos and logos private."

@@ -1,29 +1,14 @@
 {
-  "title": "Watermark Remover Pricing | Free Full-Size Downloads",
-  "description": "What’s free in WatermarkRemoverNow? See image limits, supported formats and how to save full-resolution photos with no subscription.",
-  "h1": "Free original-size downloads",
-  "heroText": "Edit and export original-size photos for free, from the first repair to the final ZIP. No sign-up, credits or daily limit. Your photos stay on your device.",
+  "title": "Pricing | WatermarkRemoverNow Free and Pro",
+  "description": "Compare free original-size exports and 12-photo batches with the $4.99 USD one-time 7-day Pro pass for up to 100 photos per queue.",
+  "h1": "Photo editor pricing",
+  "heroText": "Keep editing and exporting for free. Choose Pro when you want one workspace for a larger set of photos.",
   "ctas": [],
-  "sections": [
-    {
-      "id": "files",
-      "title": "Supported files",
-      "body": "Open JPG, PNG, WebP and, in compatible browsers, still AVIF. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on the longest side. On smaller devices, try fewer photos at a time."
-    },
-    {
-      "id": "batch",
-      "title": "Batch downloads",
-      "body": "Open up to 12 photos per batch. Select more to queue your next free batches. Reuse a selection or find corner dates individually. Review flagged details first, then save a full-size ZIP."
-    },
-    {
-      "id": "quality",
-      "title": "Export quality",
-      "body": "The editor keeps the original pixel dimensions and adds no watermark. A 4000 × 3000 input exports at 4000 × 3000. Use PNG to avoid compression loss. JPEG and WebP can change fine detail. JPEG replaces transparency with white."
-    },
-    {
-      "id": "pro-price",
-      "title": "The 7-day Pro pass",
-      "body": "Where Pro checkout is available, one pass costs $4.99 USD before applicable tax and lasts 168 hours from payment confirmation. It does not renew. The free editor includes original-size downloads and up to 12 photos per batch with no daily limit."
-    }
+  "sections": [],
+  "faq": [
+    { "question": "Can I keep using Free for large selections?", "answer": "Yes. Select more than 12 photos and continue in free batches of up to 12. You can use as many free batches as you need and export original-size photos and ZIPs." },
+    { "question": "What if I select more than 100 photos?", "answer": "Split the selection into Pro queues of up to 100 photos. For example, 101 photos need two Pro queues or nine free batches." },
+    { "question": "Does Pro change file or device limits?", "answer": "Both plans use the same file limits. Use JPG, PNG, WebP or still AVIF in compatible browsers. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on its longest side. On devices with less memory, work in smaller groups." },
+    { "question": "What happens when the pass ends?", "answer": "You can continue editing and exporting with Free. Keep any ZIPs you downloaded. Saved Pro projects remain in the same browser, where you can resume them with an active pass." }
   ]
 }

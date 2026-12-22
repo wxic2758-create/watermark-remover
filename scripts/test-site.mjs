@@ -311,7 +311,9 @@ async function screen(route, context) {
       ),
     ].map((el) => el.href || el.src),
   );
+  if (path === "/contact/") assert(destinations.includes("mailto:hello@watermarkremovernow.com"));
   for (const value of destinations) {
+    if (path === "/contact/" && value === "mailto:hello@watermarkremovernow.com") continue;
     const url = new URL(value);
     assert.equal(url.origin, baseURL, "unexpected link " + value);
     assets.add(url.pathname);

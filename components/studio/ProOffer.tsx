@@ -1,12 +1,12 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { study, type Audience, type OfferSource } from "@/lib/conversion";
+import { sizeBand, study, type Audience, type OfferSource } from "@/lib/conversion";
 import { Modal } from "./Modal";
 
 const Checkout = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("./ProCheckout")) : null;
-
 const seen = new Set<string>();
+
 function once(key: string) {
   if (seen.has(key)) return false;
   seen.add(key);
@@ -14,74 +14,69 @@ function once(key: string) {
     const storageKey = `wmrn.offer.${key}`;
     if (sessionStorage.getItem(storageKey)) return false;
     sessionStorage.setItem(storageKey, "1");
-  } catch { /* A blocked storage API still allows the current tab to work. */ }
+  } catch { /* The current tab can still record one action. */ }
   return true;
 }
 
-export default function ProOffer({ source, audience, close }: {
-  source: OfferSource;
-  audience: Audience;
-  close: () => void;
-}) {
-  return (
-    <Modal label={Checkout ? "Pro" : "Pro · Coming soon"} close={close}>
-      <OfferEntry source={source} audience={audience} close={close} />
-    </Modal>
-  );
+type OfferProps = { source: OfferSource; audience: Audience; selected?: number; close?: () => void };
+
+export default function ProOffer(props: OfferProps & { close: () => void }) {
+  return <Modal label={props.selected ? "Your batch options" : "Pro batch editing"} close={props.close} styleName="batch-offer">
+    <Offer {...props} />
+  </Modal>;
 }
 
 export function PricingOffer() {
-  return <section id="pro"><OfferEntry source="pricing" audience="pricing" /></section>;
+  return <div id="pro"><Offer source="pricing" audience="pricing" /></div>;
 }
 
-function OfferEntry(props: { source: OfferSource; audience: Audience; close?: () => void }) {
-  const fallback = <Offer {...props} />;
-  return Checkout ? <Suspense fallback={null}><Checkout fallback={fallback} close={props.close} /></Suspense> : fallback;
-}
-
-function Offer({ source, audience, close }: {
-  source: OfferSource;
-  audience: Audience;
-  close?: () => void;
-}) {
-  const price = useRef<HTMLParagraphElement>(null);
-  const [answer, respond] = useState<"interest" | "free">();
+function Offer({ source, audience, selected, close }: OfferProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [interested, setInterested] = useState(false);
   const key = `${audience}.${source}`;
-  function impression() {
-    if (once(`${key}.seen`)) study("pro_offer_seen", audience, { source });
+  const pricing = source === "pricing";
+  const freeBatches = selected ? Math.ceil(selected / 12) : 0;
+  const proBatches = selected ? Math.ceil(selected / 100) : 0;
+  function record(event: "pro_offer_seen" | "pro_interest" | "pro_continue_free") {
+    if (once(`${key}.${event}`)) study(event, audience, selected ? { source, band: sizeBand(selected) } : { source });
   }
   useEffect(() => {
-    const line = price.current;
-    if (!line) return;
-    const watcher = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.75)) {
-        impression();
-        watcher.disconnect();
+    const element = panel.current;
+    if (!element) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        record("pro_offer_seen");
+        observer.disconnect();
       }
-    }, { threshold: 0.75 });
-    watcher.observe(line);
-    return () => watcher.disconnect();
-  });
-  function choose(value: "interest" | "free") {
-    impression();
-    if (once(`${key}.answer`)) study(value === "interest" ? "pro_interest" : "pro_continue_free", audience, { source });
-    if (value === "free" && close) close();
-    else respond(value);
-  }
-  return (
-    <>
-      <h2>Pro · Coming soon</h2>
-      <p>Would you use one larger workspace for your batches and logo replacements?</p>
-      <p ref={price}><strong>$4.99 for 7 days</strong> · One-time payment with no automatic renewal.</p>
-      <p>This is a proposed price. You can share your interest now. No payment or sign-up is required, and you won’t be charged.</p>
-      {answer ? (
-        <p role="status">You can keep using the free editor.</p>
-      ) : (
-        <div className={close ? "dialog-actions" : "doc-actions"}>
-          <button className="button subtle" type="button" onClick={() => choose("free")}>Continue free</button>
-          <button className="button dark" type="button" onClick={() => choose("interest")}>I’m interested at $4.99</button>
-        </div>
-      )}
-    </>
-  );
+    }, { threshold: 0.25 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [key, selected]);
+  const intent = <>
+    <p className="pro-coming-soon">Coming soon</p>
+    {interested ? <p role="status">Interest recorded. You can keep editing for free.</p> : <button type="button" className="button dark" onClick={() => {
+      record("pro_offer_seen");
+      record("pro_interest");
+      setInterested(true);
+    }}>I’m interested in Pro</button>}
+    <p className="plan-note">Sharing interest is free. No account or payment is required.</p>
+  </>;
+  return <div className="pro-offer-content">
+    {selected ? <>
+      <h2>{selected} photos selected</h2>
+      <dl className="batch-options">
+        <div><dt>Free</dt><dd>{freeBatches} batches</dd><dd>Up to 12 photos each</dd></div>
+        <div><dt>Pro</dt><dd>{proBatches === 1 ? "1 queue" : `${proBatches} queues`}</dd><dd>Up to 100 photos each</dd></div>
+      </dl>
+      <p>{proBatches === 1 ? `Queue all ${selected} photos together. Save templates, review flagged results and replace logos in groups.` : "Split this selection into queues of up to 100. Templates, flagged-result review and batch logo replacement work in each queue."}</p>
+    </> : !pricing && <><h2>Replace logos in batches</h2><p>Review a replacement on one photo, then apply it to a group.</p></>}
+    {!pricing && <p><strong>$4.99 USD for 7 days</strong><br />One payment. No automatic renewal.</p>}
+    <div ref={panel} className="pro-offer-cta">
+      {Checkout ? <Suspense fallback={<p role="status">Checking Pro availability…</p>}><Checkout fallback={intent} embedded close={close} /></Suspense> : intent}
+    </div>
+    {close && <div className="dialog-actions offer-choices">
+      <button type="button" className="button subtle" onClick={() => { record("pro_offer_seen"); record("pro_continue_free"); close(); }}>Continue free{selected ? " in batches" : ""}</button>
+      <a href="/pricing/" target="_blank" rel="noopener" className="text-link">Compare plans <span className="visually-hidden">(opens in a new tab)</span></a>
+    </div>}
+  </div>;
 }

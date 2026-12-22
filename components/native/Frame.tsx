@@ -39,7 +39,7 @@ export function Questions({ faq }: { faq: NativeRouteProps["content"]["faq"] }) 
 export function Frame({ route, config, content, children }: NativeRouteProps & { children?: ReactNode }) {
   const raw = config.analyticsTags?.ga4?.trim();
   const ga4 = !isPreviewDeployment() && raw && /^G-[A-Z0-9]+$/.test(raw) ? raw : null;
-  const fullScreen = route.path === "/" || route.path === "/spot-the-stamp/";
+  const fullScreen = route.path === "/" || route.path === "/spot-the-stamp/" || route.path === "/pricing/";
   const guide = /^\/(batch-watermark-remover|remove-date-stamp|repair-lab)\/$/.test(route.path);
   const isLab = route.path === "/repair-lab/";
   const interactive = guide && !isLab;
@@ -67,7 +67,7 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                   </a>
                   <h1>{content.h1}</h1>
                   <p className="doc-lead">{content.heroText}</p>
-                  {route.path !== "/pricing/" && children}
+                  {children}
                 </>
               )}
               {content.sections.map((s) => (
@@ -82,7 +82,6 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                   )}
                 </section>
               ))}
-              {route.path === "/pricing/" && children}
               {route.path !== "/contact/" && (
                 <div className="doc-actions">
                   <a className="button primary" href={interactive ? "#editor" : "/#editor"}>

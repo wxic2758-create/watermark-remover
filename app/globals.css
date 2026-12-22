@@ -288,6 +288,7 @@ button svg {
 .primary-nav [aria-current] {
   color: var(--deep);
 }
+.nav-price{display:grid;place-items:center;min-height:44px;padding:0 9px;font-size:14px;font-weight:650}.nav-price[aria-current]{text-decoration:underline}
 .share-tool {
   min-height: 42px;
   border-radius: 30px;
@@ -1007,6 +1008,7 @@ kbd:first-child {
   .mobile-menu {
     width: 37px;
   }
+  .nav-price { padding-inline: 5px; font-size: 13px; }
   .share-tool {
     min-width: 37px;
     min-height: 37px;
@@ -1023,9 +1025,12 @@ kbd:first-child {
   }
 }
 @media (max-width: 740px) {
-  .brand b {
-    color: #c5370c;
-  }
+  .brand b { color: #c5370c; }
+  .header-actions{flex:none}
+  .header-inner .brand{min-width:0;font-size:clamp(12px,3.55vw,17px)}
+  .header-inner .brand svg{flex:none;width:26px;height:26px}
+  .header-inner .brand span{overflow:hidden;text-overflow:ellipsis}
+
 }
 .hero .hero-action {
   white-space: nowrap;

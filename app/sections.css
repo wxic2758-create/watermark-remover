@@ -1141,3 +1141,16 @@ body:has(dialog[open]) {
 .invite-board > p {
   text-wrap: balance;
 }
+
+.batch-offer .dialog-body { padding: 23px; }
+.batch-offer h2 { padding-right: 27px; }
+.pro-offer-content > p { margin-block: 10px; }
+.batch-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 13px 0; }
+.batch-options > div { border: 1px solid #dcd2c4; border-radius: 12px; padding: 9px 11px; }
+.batch-options > div + div { background: #fff0e0; border-color: #c17c61; }
+.batch-options dt { font-size: .88rem; font-weight: 650; }
+.batch-options dd { margin: 0; font-size: .85rem; line-height: 1.35; }
+.batch-options dd:first-of-type { font-size: 1.25rem; font-weight: 760; }
+.pro-offer-cta .pro-coming-soon { font-weight: 700; font-size: .88rem; color: #923610; margin-block: 5px; }
+.pro-offer-cta .plan-note { font-size: .88rem; margin-block: 5px; }
+.batch-offer .offer-choices { margin-top: 10px; align-items: center; }

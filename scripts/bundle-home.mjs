@@ -85,9 +85,8 @@ assert(editorUrls.length, "Missing lazy editor modules");
 const importsBySize = [...imports].sort((first, second) =>
   metafile.outputs[second].bytes - metafile.outputs[first].bytes);
 const preload = (file) => `<link rel="modulepreload" fetchpriority="low" href="${dir}/${basename(file)}"/>`;
-const tags = importsBySize.slice(0, 5).map(preload).join("") +
-  `<script type="module" fetchpriority="low" src="${dir}/home.js"></script>`;
-const laterPreloads = importsBySize.slice(5).map(preload).join("");
+const tags = `<script type="module" fetchpriority="low" src="${dir}/home.js"></script>`;
+const laterPreloads = importsBySize.map(preload).join("");
 
 const page = "dist/index.html";
 const html = await readFile(page, "utf8");

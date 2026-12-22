@@ -3,7 +3,10 @@ import { checkout, orderFacts, signedEvent } from './waffo.mjs';
 
 const ROOT = '/api/_site/pro/';
 const LIVE = 'https://watermarkremovernow.com';
-const PREVIEW = 'https://prj-3f73311c-626-watermark-remov.shipsite-preview.dev';
+const PREVIEWS = new Set([
+  'https://prj-3f73311c-626-watermark-remov.shipsite-preview.dev',
+  'https://shipsite-site-prj-3f73311c-626-watermark-remov-preview.wxic2758.workers.dev',
+]);
 const SLOT = '__Host-wmrn-pro';
 const PASS = 168 * 3600000;
 const keyFormat = /^[A-Za-z0-9_-]{43}$/;
@@ -13,7 +16,7 @@ const tagged = (value, prefix) => typeof value === 'string' && new RegExp(`^${pr
 function configuration(env, origin) {
   const mode = env.WMRN_PRO_MODE;
   if (!(mode === 'prod' && origin === LIVE && env.SHIPSITE_ENVIRONMENT === 'production') &&
-      !(mode === 'test' && origin === PREVIEW && env.SHIPSITE_ENVIRONMENT === 'preview')) return null;
+      !(mode === 'test' && PREVIEWS.has(origin) && env.SHIPSITE_ENVIRONMENT === 'preview')) return null;
   if (!env.DB || !tagged(env.WAFFO_MERCHANT_ID, 'MER') || !tagged(env.WAFFO_STORE_ID, 'STO') ||
       !tagged(env.WAFFO_PRODUCT_ID, 'PROD') || !env.WAFFO_PRIVATE_KEY || !env.WAFFO_WEBHOOK_PUBLIC_KEY) return null;
   return { origin, mode, merchant: env.WAFFO_MERCHANT_ID, store: env.WAFFO_STORE_ID,
