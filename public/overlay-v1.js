@@ -57,7 +57,7 @@ function regions(heat, w, h, rgba) {
     const area = (r - l + 1) * (b - t + 1);
     if (
       core < 78 ||
-      strong < 150 ||
+      strong < 110 ||
       n < 125 ||
       n < area * 0.07 ||
       area > w * h * 0.18 ||
@@ -107,7 +107,15 @@ function regions(heat, w, h, rgba) {
           }
         }
     }
-    if (n > area * 1.8 || n > w * h * 0.06) continue;
+    if (n > w * h * 0.06) continue;
+    const weak = n > area * 1.8 || strong < 150;
+    if (weak) {
+      mask.fill(0);
+      let keep = seeds;
+      for (let j = seeds; j < n; j++)
+        if (heat[queue[j]] > -2.2) queue[keep++] = queue[j];
+      n = keep;
+    }
     // For a pale stamp, avoid extending the repair across dark outlines
     // or seams just because they touch a predicted stroke.
     const light = (i) =>
@@ -158,6 +166,7 @@ function regions(heat, w, h, rgba) {
       Math.max(width, height) <= 80 &&
       mask.reduce((sum, pixel) => sum + pixel, 0) > mask.length * 0.42;
     const repeatOnly =
+      weak ||
       compact ||
       (strong < 490 &&
         (strong < 225 ||
@@ -172,6 +181,7 @@ function regions(heat, w, h, rgba) {
       left: l,
       top: t,
       score: strong,
+      weak,
       repeatOnly,
     });
   }
@@ -186,13 +196,16 @@ function regions(heat, w, h, rgba) {
       ? 0.16
       : 0.48;
   }
+  extendLine(out, w, h, rgba, heat);
   out.sort((a, b) => b.score - a.score);
-  return out
+  const eligible = out.filter((o) => !o.weak || o.linked);
+  return eligible
     .filter(
       (o, i) =>
         i === 0 ||
-        (o.score >= out[0].score * relativeFloor(o) &&
-          !out
+        o.linked ||
+        (o.score >= eligible[0].score * relativeFloor(o) &&
+          !eligible
             .slice(0, i)
             .some(
               (a) =>
@@ -356,4 +369,308 @@ function completeColor(mark, rgba, w, h) {
       if (Math.abs(((k + d) % W) - (k % W)) <= 1) region[k + d] = 1;
   }
   Object.assign(mark, { left: x0, top: y0, width: W, height: H, mask: region });
+}
+
+// Reconnect separated letters along an already established diagonal.
+// Require a long sloped line and a second independent response at its end.
+function extendLine(out, w, h, rgba, heat) {
+  const active = out.filter((m) => !m.repeatOnly);
+  if (!active.length || active.length > 2) return;
+  for (const m of active) {
+    if (active.length === 1) darkLine(m, w, h, rgba);
+    const { width: W, height: H, left: L, top: T, mask } = m;
+    if (m.score < 650 || W < 90 || W < H * 1.5) continue;
+    let n = 0,
+      sx = 0,
+      sy = 0,
+      xx = 0,
+      xy = 0,
+      yy = 0,
+      white = 0;
+    for (let i = 0; i < mask.length; i++)
+      if (mask[i]) {
+        const x = i % W,
+          y = Math.floor(i / W),
+          k = 4 * ((y + T) * w + x + L);
+        n++;
+        sx += x;
+        sy += y;
+        xx += x * x;
+        xy += x * y;
+        yy += y * y;
+        if (Math.min(rgba[k], rgba[k + 1], rgba[k + 2]) > 185) white++;
+      }
+    if (!n) continue;
+    const slope = (xy - (sx * sy) / n) / (xx - (sx * sx) / n);
+    const spread = Math.sqrt(
+      Math.max(0, (yy - (sy * sy) / n - slope * (xy - (sx * sy) / n)) / n),
+    );
+    if (Math.abs(slope) > 0.23 && Math.abs(slope) < 0.85 && W > spread * 9) {
+      for (let pass = 0; pass < 2; pass++)
+        for (const o of out) {
+          if (!o.repeatOnly || o.width > W * 0.65 || o.height > H * 0.8)
+            continue;
+          const x = o.left + o.width / 2 - L,
+            y = o.top + o.height / 2 - T;
+          if (
+            (x > 0 && x < W) ||
+            Math.abs(y - sy / n - slope * (x - sx / n)) > spread * 1.45
+          )
+            continue;
+          if (
+            out.some(
+              (a) =>
+                !a.repeatOnly &&
+                Math.max(a.left, o.left) <=
+                  Math.min(a.left + a.width, o.left + o.width) + 4 &&
+                Math.max(a.top, o.top) <=
+                  Math.min(a.top + a.height, o.top + o.height) + 4,
+            )
+          ) {
+            o.repeatOnly = false;
+            o.linked = true;
+          }
+        }
+    }
+    if (W < 3 * H || white < n * 0.28) continue;
+    // Recover small disconnected white strokes and chromatic outlines
+    // next to bright lettering. Require local contrast and model support.
+    const pad = Math.min(48, H + 6),
+      x0 = Math.max(0, L - pad),
+      y0 = Math.max(0, T - 10);
+    const a = Math.min(w, L + W + pad) - x0,
+      b = Math.min(h, T + H + Math.min(24, (H * 0.6) | 0)) - y0;
+    const ext = new Uint8Array(a * b);
+    for (let j = 0; j < H; j++)
+      ext.set(mask.subarray(j * W, (j + 1) * W), (T - y0 + j) * a + L - x0);
+    let added = 0;
+    for (let v = 0; v < b; v++)
+      for (let u = 0; u < a; u++) {
+        const x = x0 + u,
+          y = y0 + v,
+          p = y * w + x,
+          k = 4 * p;
+        if (x < 4 || x >= w - 4 || y < 4 || y >= h - 4 || ext[v * a + u] === 1)
+          continue;
+        const light = Math.min(rgba[k], rgba[k + 1], rgba[k + 2]);
+        if (x < L || x >= L + W || light < 106 || heat[p] < -4.6) continue;
+        let contrast = 0;
+        for (const s of [3, 3 * w, 2 * w + 2, 2 * w - 2]) {
+          const c = Math.max(rgba[k - 4 * s + 1], rgba[k + 4 * s + 1]);
+          contrast = Math.max(contrast, rgba[k + 1] - c);
+        }
+        if (contrast < 38 || (heat[p] < -2 && contrast < 62)) continue;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            if (u + dx < 0 || u + dx >= a) continue;
+            const i = (v + dy) * a + u + dx;
+            if (ext[i] === 0) {
+              ext[i] = 2;
+              added++;
+            }
+          }
+      }
+    // Pair a bright icon with its adjacent saturated border. Both layers
+    // must occur repeatedly across a compact cluster at the end of a line.
+    for (const side of [-1, 1]) {
+      const glyph = [];
+      for (let v = 3; v < b - 3; v++)
+        for (let u = 3; u < a - 3; u++) {
+          const x = u + x0,
+            y = v + y0;
+          if (side < 0 ? x > L + H * 0.88 : x < L + W - H * 0.88) continue;
+          const p = y * w + x,
+            k = 4 * p;
+          if (Math.min(rgba[k], rgba[k + 1], rgba[k + 2]) < 225) continue;
+          let edge = false;
+          for (const d of [-3, 3, -3 * w, 3 * w]) {
+            const q = k + 4 * d,
+              r = rgba[q],
+              g = rgba[q + 1],
+              blue = rgba[q + 2];
+            if (
+              Math.max(r, g, blue) > 185 &&
+              Math.max(r, g, blue) - Math.min(r, g, blue) > 117
+            )
+              edge = true;
+          }
+          if (edge) glyph.push(v * a + u);
+        }
+      if (glyph.length < Math.max(52, H * 2) || glyph.length > n * 0.18)
+        continue;
+      const seen = new Uint8Array(a * b);
+      const colors = new Set();
+      for (const i of glyph)
+        for (const d of [-3, 3, -3 * a, 3 * a]) {
+          const j = i + d,
+            k = ((y0 + Math.floor(j / a)) * w + x0 + (j % a)) * 4;
+          const r = rgba[k],
+            g = rgba[k + 1],
+            blue = rgba[k + 2];
+          if (Math.max(r, g, blue) - Math.min(r, g, blue) > 115)
+            colors.add(
+              Math.round(
+                (Math.atan2(Math.sqrt(3) * (g - blue), 2 * r - g - blue) * 6) /
+                  Math.PI +
+                  12,
+              ) % 12,
+            );
+        }
+      for (const i of glyph) seen[i] = 1;
+      for (let q = 0; q < glyph.length && glyph.length < n * 0.38; q++) {
+        const i = glyph[q];
+        for (const j of [i + 1, i - 1, i + a, i - a]) {
+          if (
+            j < 0 ||
+            j >= seen.length ||
+            seen[j] ||
+            Math.abs((i % a) - (j % a)) > 1
+          )
+            continue;
+          seen[j] = 1;
+          const x = x0 + (j % a);
+          if (side < 0 ? x > L + H * 0.88 : x < L + W - H * 0.88) continue;
+          const k = ((y0 + Math.floor(j / a)) * w + x) * 4;
+          const r = rgba[k],
+            g = rgba[k + 1],
+            blue = rgba[k + 2],
+            min = Math.min(r, g, blue);
+          if (
+            min > 211 ||
+            (Math.max(r, g, blue) - min > 95 &&
+              colors.has(
+                Math.round(
+                  (Math.atan2(Math.sqrt(3) * (g - blue), 2 * r - g - blue) *
+                    6) /
+                    Math.PI +
+                    12,
+                ) % 12,
+              ))
+          )
+            glyph.push(j);
+        }
+      }
+      if (glyph.length >= n * 0.38) continue;
+      for (const i of glyph)
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++) {
+            if (dx * dx + dy * dy > 5 || (i % a) + dx < 0 || (i % a) + dx >= a)
+              continue;
+            const j = i + dy * a + dx;
+            if (ext[j] === 0) {
+              ext[j] = 2;
+              added++;
+            }
+          }
+    }
+    if (added > 0 && added < n * 0.95) {
+      for (let i = 0; i < ext.length; i++) if (ext[i]) ext[i] = 1;
+      // Keep the proposal bounds tight so the extra search area cannot
+      // turn a short caption into a large safe region.
+      let left = a,
+        top = b,
+        right = 0,
+        bottom = 0;
+      for (let i = 0; i < ext.length; i++)
+        if (ext[i]) {
+          const x = i % a,
+            y = Math.floor(i / a);
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+      const width = right - left + 1,
+        height = bottom - top + 1,
+        crop = new Uint8Array(width * height);
+      for (let y = 0; y < height; y++)
+        crop.set(
+          ext.subarray((top + y) * a + left, (top + y) * a + right + 1),
+          y * width,
+        );
+      Object.assign(m, {
+        left: x0 + left,
+        top: y0 + top,
+        width,
+        height,
+        mask: crop,
+      });
+    }
+  }
+}
+
+// Faded dark lettering may cross a bright frame. Verify both horizontal
+// boundaries before continuing the line into neighboring columns.
+function darkLine(m, w, h, rgba) {
+  const { width: W, height: H, left: L, top: T, mask } = m;
+  if (W < 90 || W < 1.7 * H || T < 4 || T + H + 4 >= h || m.score < 280) return;
+  let n = 0,
+    dark = 0;
+  for (let i = 0; i < mask.length; i++)
+    if (mask[i]) {
+      n++;
+      if (rgba[4 * ((T + Math.floor(i / W)) * w + L + (i % W)) + 1] < 80)
+        dark++;
+    }
+  if (dark < n * 0.64) return;
+  const g = (x, y) => rgba[4 * (y * w + x) + 1];
+  let top = 0,
+    bottom = 0,
+    high = W * 8,
+    low = W * 4;
+  for (let y = T; y < T + H; y++) {
+    let a = 0,
+      b = 0;
+    for (let x = L; x < L + W; x++) {
+      a += Math.min(36, Math.max(0, g(x, y - 2) - g(x, y)));
+      b += Math.min(12, Math.max(0, g(x, y + 2) - g(x, y)));
+    }
+    if (a > high) {
+      top = y;
+      high = a;
+      bottom = 0;
+      low = W * 4;
+    }
+    if (y > top + 8 && b > low) {
+      bottom = y;
+      low = b;
+    }
+  }
+  const height = bottom - top + 1;
+  if (!top || height < 10 || height > W * 0.35 || height > H * 0.85) return;
+  const x0 = Math.max(0, L - height - 3),
+    x1 = Math.min(w, L + W + height + 3),
+    a = x1 - x0;
+  const ext = new Uint8Array(a * H);
+  let support = 0;
+  for (let x = x0 + 1; x < x1 - 1; x++) {
+    const diff = g(x, top - 2) - g(x, top);
+    const foot = g(x, bottom + 2) - g(x, bottom);
+    if (diff < 9 && foot < 8) continue;
+    if (x < L || x >= L + W) {
+      let run = 0;
+      for (let j = Math.max(0, x - 3); j <= Math.min(w - 1, x + 3); j++)
+        if (
+          g(j, top - 2) - g(j, top) > 10 ||
+          g(j, bottom + 2) - g(j, bottom) > 9
+        )
+          run++;
+      if (run < 4) continue;
+    }
+    if (x >= L && x < L + W) support++;
+    for (let y = top - 2; y <= bottom + 2; y++) {
+      const bg =
+        (g(x, top - 3) * (bottom + 3 - y) + g(x, bottom + 3) * (y - top + 3)) /
+        (height + 5);
+      if (g(x, y) > bg * 0.82 + 4) continue;
+      for (let v = Math.max(T, y - 1); v <= Math.min(T + H - 1, y + 1); v++)
+        for (let u = x - 1; u <= x + 1; u++) ext[(v - T) * a + u - x0] = 1;
+    }
+  }
+  if (support < W * 0.34) return;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (mask[y * W + x] && T + y >= top - 3 && T + y <= bottom + 3)
+        ext[y * a + x + L - x0] = 1;
+  Object.assign(m, { darkBand: true, left: x0, width: a, mask: ext });
 }

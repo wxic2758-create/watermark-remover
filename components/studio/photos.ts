@@ -14,6 +14,7 @@ export type Stroke = {
   points: Coords[];
   trace?: Trace;
   repeatOnly?: boolean;
+  darkBand?: boolean;
 };
 export type Shot = {
   id: number;
@@ -403,7 +404,7 @@ export async function runShot(
     signal.throwIfAborted();
     drawMask(mask, marks);
     const guided = marks.every(m => m.kind === "trace");
-    result = await repair(original, mask, { signal, onProgress, guided });
+    result = await repair(original, mask, { signal, onProgress, guided, darkBand: guided && marks.length===1 && marks[0].darkBand });
     signal.throwIfAborted();
     const out = await encode(result, "png");
     signal.throwIfAborted();
@@ -564,8 +565,8 @@ export async function detectOverlay(source: HTMLCanvasElement, signal: AbortSign
       const timeout = setTimeout(stop, 6000);
       signal.addEventListener("abort",stop,{once:true});
       job.onerror = stop;
-      job.onmessage = ({data}:MessageEvent<{mask:Uint8Array,width:number,height:number,left:number,top:number,repeatOnly?:boolean}[]>) => {
-        finish(data.map(({mask,width,height,left,top,repeatOnly}) => ({repeatOnly, ...toTrace(mask,width,height,[
+      job.onmessage = ({data}:MessageEvent<{mask:Uint8Array,width:number,height:number,left:number,top:number,repeatOnly?:boolean,darkBand?:boolean}[]>) => {
+        finish(data.map(({mask,width,height,left,top,repeatOnly,darkBand}) => ({repeatOnly,darkBand, ...toTrace(mask,width,height,[
           [left/w,top/h],[(left+width)/w,(top+height)/h],
         ])})));
       };

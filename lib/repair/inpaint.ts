@@ -5,6 +5,7 @@
  */
 export interface Region {
   guided?: boolean;
+  darkBand?: boolean;
   data: Uint8ClampedArray<ArrayBuffer>;
   mask: Uint8Array<ArrayBuffer>;
   width: number;
@@ -1205,8 +1206,11 @@ export async function fill(
   }
   // Preserve manual brush repairs and alpha handling. Bound the extra
   // full-resolution pass on large photos, especially on the UI fallback.
-  if (guided && !texturedBoundary(data, mask, width, height)) {
+  if (guided && texturedBoundary(data, mask, width, height)) {
+    if (spanX > spanY * 2 && count < 44000 && mask.length < 470000) voteDetail(data, mask, width, height);
+  } else if (guided) {
     refineStrokes(data, mask, width, height);
+    if (region.darkBand) continueBand(data, mask, width, height);
   }
   if (hasAlpha) {
     for (let i = 0; i < mask.length; i++) {
@@ -1478,4 +1482,147 @@ function texturedBoundary(data: Uint8ClampedArray, mask: Uint8Array, w: number, 
       samples++;
     }
   return samples >= 40 && grain > samples * 0.5;
+}
+
+// Track a frame or similar continuous edge across a dark horizontal
+// caption. Match profiles on both sides, then interpolate along the shift.
+function continueBand(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
+  let t = h,
+    b = 0,
+    l = w,
+    r = 0;
+  for (let i = 0; i < mask.length; i++)
+    if (mask[i]) {
+      const x = i % w,
+        y = Math.floor(i / w);
+      t = Math.min(t, y);
+      b = Math.max(b, y);
+      l = Math.min(l, x);
+      r = Math.max(r, x);
+    }
+  if (t < 3 || b >= h - 3 || b - t < 7 || b - t > 128 || r - l < (b - t) * 3) return;
+  const g = (x: number, y: number) => data[(y * w + x) * 4 + 1];
+  const lim = Math.min(15, Math.ceil((b - t) / 4));
+  for (let x = Math.max(l, lim + 10); x <= Math.min(r, w - lim - 11); x++) {
+    let score = Infinity,
+      shift = 0,
+      range = 0;
+    for (let d = -lim; d <= lim; d++) {
+      let cost = d * d * 1.5,
+        contrast = 0;
+      for (let u = -9; u <= 9; u++) {
+        const a = g(x + u, t - 1) - g(x + u - 1, t - 1),
+          z = g(x + u + d, b + 1) - g(x + u + d - 1, b + 1);
+        cost += Math.abs(a - z);
+        contrast += Math.min(Math.abs(a), Math.abs(z));
+      }
+      if (cost < score) {
+        score = cost;
+        shift = d;
+        range = contrast;
+      }
+    }
+    const sharp = range > 95;
+    if (!sharp) shift = 0;
+    for (let y = t; y <= b; y++) {
+      const i = y * w + x;
+      if (!mask[i]) continue;
+      const f = (y - t + 1) / (b - t + 2),
+        a = x - f * shift,
+        z = a + shift;
+      for (let c = 0; c < 3; c++) {
+        const sample = (u: number, v: number) => {
+          const j = (v * w + Math.floor(u)) * 4 + c;
+          if (sharp) return data[j] + (data[j + 4] - data[j]) * (u - Math.floor(u));
+          let sum = 0;
+          for (let dx = -4; dx <= 4; dx++)
+            for (let dy = 0; dy < 3; dy++) sum += data[j + 4 * (dx + (v < t ? -dy : dy) * w)];
+          return sum / 27;
+        };
+        const value = sample(a, t - 1) * (1 - f) + sample(z, b + 1) * f;
+        data[i * 4 + c] += (sharp ? 1 : 0.8) * (value - data[i * 4 + c]);
+      }
+    }
+  }
+}
+
+// Sample only intact neighborhoods. Neighboring overlapping windows vote
+// on a common displacement to avoid square seams across hair and grain.
+function voteDetail(data: Uint8ClampedArray, mask: Uint8Array, w: number, h: number) {
+  const stride = w + 1;
+  const integral = new Int32Array(stride * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += mask[y * w + x] ? 1 : 0;
+      integral[(y + 1) * stride + x + 1] = row + integral[y * stride + x + 1];
+    }
+  }
+  const radius = 8;
+  function marked(x: number, y: number) {
+    const i = (y - radius) * stride + x - radius;
+    return integral[i] + integral[i + 17 * stride + 17] - integral[i + 17] - integral[i + 17 * stride];
+  }
+  const votes = new Float32Array(w * h * 4);
+  const above = new Int32Array(w);
+  for (let y = radius; y < h - radius; y += 7) {
+    let prev = 0;
+    for (let x = radius; x < w - radius; x += 7) {
+      if (!marked(x, y)) continue;
+      const p = y * w + x;
+      let best = Infinity,
+        offset = 0;
+      function probe(dx: number, dy: number) {
+        const u = x + dx,
+          v = y + dy;
+        if (u < radius || v < radius || u >= w - radius || v >= h - radius || marked(u, v)) return;
+        const d = dy * w + dx;
+        let cost = (dx * dx + dy * dy) * 0.28;
+        for (let j = -8; j <= 8; j += 3)
+          for (let i = -8; i <= 8; i += 3) {
+            const q = p + j * w + i,
+              a = q * 4,
+              b = (q + d) * 4;
+            const delta =
+              Math.abs(data[a] - data[b]) +
+              Math.abs(data[a + 1] - data[b + 1]) * 2 +
+              Math.abs(data[a + 2] - data[b + 2]);
+            cost += delta * delta * (mask[q] ? 0.085 : 0.6);
+            if (cost >= best) return;
+          }
+        best = cost;
+        offset = d;
+      }
+      for (const d of [prev, above[x]])
+        if (d) {
+          const shift = Math.round(d / w);
+          probe(d - shift * w, shift);
+        }
+      if (offset) best *= 0.68;
+      for (let r = 14; r <= 98; r += 14)
+        for (let t = -r; t < r; t += 7) {
+          probe(t, -r);
+          probe(r, t);
+          probe(-t, r);
+          probe(-r, -t);
+        }
+      if (!offset) continue;
+      const dy = Math.round(offset / w),
+        dx = offset - dy * w;
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) probe(dx + i, dy + j);
+      above[x] = prev = offset;
+      for (let j = -8; j <= 8; j++)
+        for (let i = -8; i <= 8; i++) {
+          const q = p + j * w + i;
+          if (!mask[q]) continue;
+          const weight = ((9 - Math.abs(i)) * (9 - Math.abs(j))) ** 2 / (best + 10000);
+          votes[q * 4 + 3] += weight;
+          for (let c = 0; c < 3; c++) votes[q * 4 + c] += weight * data[(q + offset) * 4 + c];
+        }
+    }
+  }
+  for (let i = 0; i < mask.length; i++) {
+    const weight = votes[i * 4 + 3];
+    if (weight) for (let c = i * 4; c < i * 4 + 3; c++) data[c] += 0.78 * (votes[c] / weight - data[c]);
+  }
 }
