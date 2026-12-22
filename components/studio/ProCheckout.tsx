@@ -3,12 +3,14 @@
 import "@/app/pro-checkout.css";
 import { useContext, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { firstMonth, passExpiry, proPlans, ProError, ProJob, proRequest, type ProStatus } from "./pro-access";
+import ProRestore from "./ProRestore";
 
-export default function ProCheckout({ fallback, close, embedded = false, initialOffer = false, onStatus }: {
+export default function ProCheckout({ fallback, close, embedded = false, initialOffer = false, restoreOnly = false, onStatus }: {
   fallback: ReactNode;
   close?: () => void;
   embedded?: boolean;
   initialOffer?: boolean;
+  restoreOnly?: boolean;
   onStatus?: (next: ProStatus) => void;
 }) {
   const job = useContext(ProJob);
@@ -17,7 +19,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [recovery, showRecovery] = useState(false);
-  const [code, reveal] = useState("");
+  const [restored, setRestored] = useState(false);
   const [comingBack, setComingBack] = useState(false);
   const [selected, selectPlan] = useState("month");
   const [offer, setOffer] = useState(initialOffer);
@@ -38,6 +40,11 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
     const query = new URLSearchParams(location.search);
     setComingBack(query.get("pro") === "return");
     if (query.get("offer") === "first-month") setOffer(true);
+    const hashChanged = () => showRecovery(location.hash === "#restore-pro");
+    if (!close) {
+      hashChanged();
+      window.addEventListener("hashchange", hashChanged);
+    }
     const check = () => { if (document.visibilityState === "visible") void refresh().catch(() => setStatusFailed(true)); };
     check();
     const timer = window.setInterval(check, 8000);
@@ -47,6 +54,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
+      window.removeEventListener("hashchange", hashChanged);
     };
   }, []);
 
@@ -120,40 +128,47 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
     }, "That code couldn’t be verified. Check the code or request a new one.");
   }
 
-  function restore(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const entry = String(new FormData(event.currentTarget).get("recovery") || "").trim();
-    void act(async () => {
-      update(await proRequest("recover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: entry }) }));
-      showRecovery(false);
-    }, "This code couldn’t restore an active pass. Check the code, or contact support with your order reference.");
-  }
-
   if (!state) return statusFailed
     ? <div><p role="status">Pro status is temporarily unavailable. The free editor is available.</p><button type="button" className="button subtle" onClick={() => void refresh().catch(() => setStatusFailed(true))}>Retry</button></div>
     : <p role="status">Checking Pro availability…</p>;
   if (!state.mode) return fallback;
   const { state: phase } = state;
   const active = phase === "active";
+  if ((recovery || restoreOnly) && !active) return <div className="pro-checkout">
+    <ProRestore available={state.restoreAvailable === true}
+      done={(next) => { setRestored(true); update(next); showRecovery(false); }}
+      back={() => {
+        if (restoreOnly) close?.();
+        else {
+          if (!close && location.hash === "#restore-pro") history.replaceState(history.state, "", "#pro");
+          showRecovery(false);
+        }
+      }} />
+  </div>;
   const pendingPlan = proPlans.find((option) => option.days === state.passDays) ?? proPlans[0];
   const pendingPrice = state.firstMonthOrderPrice ?? pendingPlan.price;
   return <div className="pro-checkout" data-clarity-mask="true">
     {!state.available && phase === "none" && fallback}
-    {(!embedded || state.mode === "test") && <h2>{state.mode === "test" ? "Pro · Test checkout" : "Pro passes"}</h2>}
+    {(!embedded || state.mode === "test" || restoreOnly) && <h2>{restoreOnly ? "Restore Pro" : state.mode === "test" ? "Pro · Test checkout" : "Pro passes"}</h2>}
     {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
-    {active ? <p role="status">Pro is active until <strong>{passExpiry(state)}</strong> in your local time. Your pass is for {state.passDays ?? 7} days.</p> : !embedded && phase !== "pending" && <>
+    {active ? <p role="status">{restored ? "Pro restored." : comingBack ? "Payment confirmed." : "Pro is active."}{" "}
+      {state.remainingDays != null && <strong>{state.remainingDays} {state.remainingDays === 1 ? "day" : "days"} remaining.</strong>}{" "}
+      Your {state.passDays ?? 7}-day pass expires on <strong>{passExpiry(state)}</strong> in your local time.</p> : !embedded && phase !== "pending" && <>
       {availablePlans.length === 1 && <p><strong>${plan.price} USD for {plan.days} days.</strong></p>}
       <p>Checkout shows your payment currency and applicable tax. Your pass starts when payment is confirmed and never renews automatically.</p>
       <p>Start as many queues as you need while your pass is active, with up to 100 photos per queue. Use folder import, templates, batch review, replacement logos and full-size ZIPs.</p>
     </>}
     {phase === "pending" && <p role="status">Checkout for {pendingPlan.days} days · ${pendingPrice} USD before tax. If you already paid, check payment status.</p>}
-    {comingBack && phase === "none" && <p role="status">Return to the browser that opened checkout, or use your recovery code after the payment is confirmed.</p>}
+    {comingBack && active && <p>On another device, choose Restore Pro and use the email from your Waffo receipt. Photos, logos and edits stay here.</p>}
+    {comingBack && phase === "none" && <p role="status">Already paid? Choose Restore Pro and use the email from your Waffo receipt.</p>}
     {phase === "closed" && <p role="status">The last checkout closed without a confirmed payment. You can start a new checkout.</p>}
     {phase === "expired" && <p role="status">This pass expired. Any saved job stays in this browser.</p>}
     {phase === "revoked" && <p role="status">This pass was revoked after a refund or payment dispute. Your local job stays in this browser.</p>}
     {offer && phase !== "pending" && !active && !state.firstMonth && <p role="status">The first-purchase offer is unavailable right now.</p>}
     {offer && phase !== "pending" && !active && state.firstMonth === "ineligible" && <p role="status">This checkout doesn’t qualify for the first-purchase price. If you already opened a discounted checkout, use that tab or try again after it expires.</p>}
     {state.checkoutUrl && <p>Checkout opens a new tab. Return to this tab to keep editing.</p>}
+    {!active && <p className="pro-recovery-actions"><button className="button subtle" type="button"
+      onClick={() => showRecovery(true)}>Restore Pro</button></p>}
     {state.available && !active && phase !== "pending" && availablePlans.length > 1 && <fieldset className="pro-plan-picker" disabled={busy}>
       <legend>Choose a Pro pass</legend>
       <div className="pro-plan-options">
@@ -189,18 +204,6 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
         onClick={() => void act(reconcile, "Payment status is temporarily unavailable.")}>Check payment status</button>}
       {close && !embedded && <button className="button subtle" type="button" onClick={close}>Continue free</button>}
     </div>
-    <div className="pro-recovery-actions">
-    {(active || phase === "pending") && <p><button type="button" className="button subtle" disabled={busy}
-      onClick={() => void act(async () => reveal((await proRequest<{ code: string }>("recovery-code", { method: "POST" })).code), "The recovery code is temporarily unavailable.")}>Show recovery code</button></p>}
-    {!active && phase !== "pending" && <p><button className="button subtle" type="button" onClick={() => showRecovery(!recovery)} aria-expanded={recovery}>Restore a pass</button></p>}
-    </div>
-    {code && <label>Store this private code somewhere safe. It restores your pass in another browser. Photos and projects stay on this device.
-      <input type="text" readOnly value={code} spellCheck={false} autoComplete="off" onFocus={(e) => e.currentTarget.select()} data-clarity-mask="true" />
-    </label>}
-    {recovery && <form onSubmit={restore} data-clarity-mask="true">
-      <label>Recovery code <input required type="text" name="recovery" maxLength={43} autoComplete="off" spellCheck={false} autoCapitalize="none" data-clarity-mask="true" /></label>
-      <button type="submit" className="button subtle" disabled={busy}>Restore access</button>
-    </form>}
     {notice && <p role="alert">{notice}</p>}
     <p className="pro-payment-links"><a href="/terms/#pro-terms">Purchase and refund terms</a> · <a href="/privacy/#pro-privacy">Payment privacy</a> · <a href="/contact/#payment-support">Payment help</a></p>
   </div>;

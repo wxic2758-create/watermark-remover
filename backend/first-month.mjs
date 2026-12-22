@@ -1,14 +1,13 @@
 import { createHmac, randomInt } from 'node:crypto';
 import { hasPurchased } from './waffo.mjs';
 
-const verificationWindow = 10 * 60_000;
+export const verificationWindow = 10 * 60_000;
 const verifiedWindow = 30 * 60_000;
-const sender = 'pro@verify.watermarkremovernow.com';
 
-export function cleanEmail(value) {
+export function cleanEmail(value, maxLength = 64) {
   if (typeof value !== 'string') return null;
   const email = value.trim().toLowerCase();
-  if (email.length > 64 || !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)) return null;
+  if (email.length > maxLength || !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)) return null;
   return email;
 }
 
@@ -19,7 +18,7 @@ function canonicalEmail(email) {
     : email;
 }
 
-function digest(config, scope, value) {
+export function digest(config, scope, value) {
   return createHmac('sha256', config.firstMonthKey).update(scope + ':' + value).digest('hex');
 }
 
@@ -53,35 +52,46 @@ export async function firstMonthStatus(config, owner, order) {
   return claimed ? 'ineligible' : 'eligible';
 }
 
+export function reserveMail(config, emailHash, ip, now, table, owner) {
+  const { db, mode } = config;
+  const network = digest(config, 'network', ip);
+  return [
+    db.prepare('DELETE FROM pro_email_sends WHERE mode=? AND sent_at<=?').bind(mode, now - 3600000),
+    db.prepare(`INSERT INTO pro_email_sends(mode,email_hash,network_hash,sent_at)
+      SELECT ?,?,?,? WHERE
+        (SELECT COUNT(*) FROM pro_email_sends WHERE mode=? AND email_hash=?) < 3 AND
+        (SELECT COUNT(*) FROM pro_email_sends WHERE mode=? AND network_hash=?) < 12 AND
+        (SELECT COUNT(*) FROM pro_email_sends WHERE mode=?) < 120 AND
+        NOT EXISTS (SELECT 1 FROM ${table} WHERE mode=? AND owner_hash=? AND sent_at>?)`)
+      .bind(mode, emailHash, network, now, mode, emailHash, mode, network, mode, mode, owner, now - 60000),
+  ];
+}
+
+export function deliverCode(config, email, code, subject, purpose) {
+  return config.email.send({
+    from: 'pro@verify.watermarkremovernow.com', to: email, subject,
+    text: `Your verification code is ${code}. Enter it on WatermarkRemoverNow within 10 minutes to ${purpose}. If you did not request this code, you can ignore this email.`,
+  });
+}
+
 export async function sendCode(config, owner, email, ip) {
   const { db, mode } = config;
   const now = Date.now();
   const emailHash = emailKey(config, email);
   const code = String(randomInt(100_000_000)).padStart(8, '0');
   const codeHash = digest(config, 'code', owner + ':' + code);
-  const network = digest(config, 'network', ip);
-  const [, , reserved] = await db.batch([
-    db.prepare('DELETE FROM pro_email_sends WHERE mode=? AND sent_at<=?').bind(mode, now - 3600000),
+  const results = await db.batch([
     db.prepare('DELETE FROM pro_email_codes WHERE mode=? AND sent_at<=?').bind(mode, now - verifiedWindow - verificationWindow),
-    db.prepare(`INSERT INTO pro_email_sends(mode,email_hash,network_hash,sent_at)
-      SELECT ?,?,?,? WHERE
-        (SELECT COUNT(*) FROM pro_email_sends WHERE mode=? AND email_hash=?) < 3 AND
-        (SELECT COUNT(*) FROM pro_email_sends WHERE mode=? AND network_hash=?) < 12 AND
-        (SELECT COUNT(*) FROM pro_email_sends WHERE mode=?) < 120 AND
-        NOT EXISTS (SELECT 1 FROM pro_email_codes WHERE mode=? AND owner_hash=? AND sent_at>?)`)
-      .bind(mode, emailHash, network, now, mode, emailHash, mode, network, mode, mode, owner, now - 60000),
+    ...reserveMail(config, emailHash, ip, now, 'pro_email_codes', owner),
     db.prepare(`INSERT INTO pro_email_codes(mode,owner_hash,email,email_hash,code_hash,sent_at)
       SELECT ?,?,?,?,?,? WHERE changes()=1
       ON CONFLICT(mode,owner_hash) DO UPDATE SET email=excluded.email,email_hash=excluded.email_hash,
         code_hash=excluded.code_hash,sent_at=excluded.sent_at,attempts=0,verified_at=NULL,rejected=0`)
       .bind(mode, owner, email, emailHash, codeHash, now),
   ]);
-  if (!reserved.meta.changes) return false;
+  if (!results.at(-1).meta.changes) return false;
   try {
-    await config.email.send({
-      from: sender, to: email, subject: 'Your WatermarkRemoverNow verification code',
-      text: `Your verification code is ${code}. Enter it on WatermarkRemoverNow within 10 minutes to check your first-purchase offer. If you did not request this code, you can ignore this email.`,
-    });
+    await deliverCode(config, email, code, 'Your WatermarkRemoverNow verification code', 'check your first-purchase offer');
   } catch (error) {
     await db.prepare('DELETE FROM pro_email_codes WHERE mode=? AND owner_hash=? AND code_hash=?')
       .bind(mode, owner, codeHash).run();

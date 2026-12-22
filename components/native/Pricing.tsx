@@ -64,7 +64,7 @@ export default function Pricing(props: NativeRouteProps) {
       <section className="plan-details" aria-labelledby="pass-details">
         <h2 id="pass-details">How your pass works</h2>
         <p>Choose 7 days for USD 4.99, 30 days for USD 9.99 or 365 days for USD 59.99. The time starts when payment is confirmed. All passes end after the selected period without renewing. Checkout shows your payment currency, conversion charges and applicable taxes.</p>
-        <p>Keep your private recovery code to restore active access in a different browser. Photos and local projects stay in the browser where you worked on them.</p>
+        <p>On another device, choose <a href="#restore-pro">Restore Pro</a> and enter the email from your Waffo receipt. Your remaining days and original expiry carry over. Photos and projects stay in the browser where you worked on them.</p>
         <p>For a refund or help with a charge, <a href="/contact/#payment-support">contact support</a> with the Waffo order reference from your receipt. Waffo reviews requests under its policy and applicable law. <a href="/terms/#pro-terms">Purchase and refund terms</a></p>
       </section>
     </div>

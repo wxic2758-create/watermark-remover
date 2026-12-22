@@ -62,14 +62,14 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
   const offered = useRef(false);
   const finished = useRef(0);
   const logoDraft = useRef<LogoDraft>(undefined);
-  const [proDialog, setProDialog] = useState(false);
+  const [proDialog, setProDialog] = useState<"passes" | "restore">();
   const [proWorkspace, setProWorkspace] = useState(false);
   const fileBatches = useRef(0);
   const { photos, active } = session;
   const count = photos.length;
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_PRO_CHECKOUT !== "1") return;
-    if (location.hash === "#pro-access") setProDialog(true);
+    if (location.hash === "#pro-access") setProDialog("passes");
     try { if (!sessionStorage.getItem("wmrn.checkout-draft")) return; }
     catch { return; }
     const holder = { canceled: false };
@@ -371,9 +371,12 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
         />
       )}
       {ProWorkspace && <div className="wrap" id="pro-access">
-        <button className="button subtle" type="button" onClick={() => setProDialog(true)}>Pro batch and pass</button>
+        <div className="doc-actions">
+          <button className="button subtle" type="button" onClick={() => setProDialog("passes")}>Pro batch and pass</button>
+          <button className="button subtle" type="button" onClick={() => setProDialog("restore")}>Restore Pro</button>
+        </div>
         {proDialog && <Suspense fallback={null}>
-          <ProOffer source="editor" audience="file" general close={() => setProDialog(false)} />
+          <ProOffer source="editor" audience="file" general restoreOnly={proDialog === "restore"} close={() => setProDialog(undefined)} />
         </Suspense>}
       </div>}
       {ProWorkspace && proWorkspace && <Suspense fallback={null}><ProWorkspace close={() => setProWorkspace(false)} queued={() => [...photos.filter((shot) => !shot.sample).map((shot) => new File([shot.file], shot.name, { type: shot.file.type })), ...pending.current]} /></Suspense>}

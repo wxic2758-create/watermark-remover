@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fixture, origin } from './pro-payment-fixture.mjs';
@@ -161,10 +162,17 @@ try {
   assert.equal((await send(promoEvent)).status, 200);
   assert.equal((await status(buyer)).expiresAt,
     new Date(Date.parse(promoEvent.data.paymentTimestamp) + 720 * 3600000).toISOString());
+  const promoMirror = await session();
+  const receiptAddress = promo.body.buyerEmail;
+  assert.equal((await request('restore-send', { token: promoMirror, body: JSON.stringify({ email: receiptAddress }) })).status, 200);
+  assert.equal((await request('restore-verify', { token: promoMirror,
+    body: JSON.stringify({ email: receiptAddress, code: test.emails.get(receiptAddress) }) })).status, 200);
+  assert.equal((await status(promoMirror)).expiresAt, (await status(buyer)).expiresAt);
   promo.refunded = true;
   assert.equal((await send({ ...promoEvent, eventType: 'refund.succeeded', eventId: 'REF_FirstMonth',
     data: { ...promoEvent.data, refundStatus: 'succeeded' } })).status, 200);
   assert.equal((await status(buyer)).state, 'revoked');
+  assert.equal((await status(promoMirror)).state, 'revoked');
   assert.equal((await request('use', { token: buyer })).status, 403);
   assert.equal((await attempt(buyer === first ? second : first)).status, 409);
   assert.equal((await request('checkout', { token: buyer, body: JSON.stringify({ plan: 'month' }) })).status, 200);
@@ -190,5 +198,90 @@ try {
   assert.equal((await (await request('reconcile', { token: retryBuyer })).json()).state, 'closed');
   assert.equal((await attempt(retryBuyer)).status, 200);
   assert.notEqual([...orders.keys()].at(-1), abandoned);
-  console.log('Passed all three signed payment terms and the 7.99 first purchase, including email verification, history, concurrency, amount, replay, recovery and refund limits.');
+  {
+    const receiptEmail = 'receipt@example.test';
+    const restore = (token, action, body) => request('restore-' + action, {
+      token, body: JSON.stringify(body), headers: { 'CF-Connecting-IP': '192.0.2.40' },
+    });
+    async function paidPass(plan, buyer) {
+      const token = await session();
+      assert.equal((await request('checkout', { token, body: JSON.stringify({ plan }) })).status, 200);
+      const [ref, facts] = [...orders].at(-1);
+      facts.emailOverride = buyer;
+      const event = payment(ref);
+      assert.equal((await send(event)).status, 200);
+      return { token, ref, facts, event };
+    }
+    const week = await paidPass('week', 'Receipt@EXAMPLE.test');
+    const year = await paidPass('year', receiptEmail);
+    await paidPass('year', 'other-receipt@example.test.invalid');
+    const firstDevice = await session();
+    const otherDevice = await session();
+    const clockHash = createHash('sha256').update('wmrn-pro:' + firstDevice).digest('hex');
+    const pendingOffer = await session();
+    const notPurchased = 'unpaid@example.test';
+    const offerSent = await request('offer-send', { token: pendingOffer, body: JSON.stringify({ email: notPurchased }),
+      headers: { 'CF-Connecting-IP': '192.0.2.41' } });
+    assert.equal(offerSent.status, 200);
+    const offerCode = test.emails.get(notPurchased);
+    assert.equal((await restore(pendingOffer, 'verify', { email: notPurchased, code: offerCode })).status, 400);
+    for (const address of [receiptEmail, notPurchased]) {
+      const browser = address === receiptEmail ? firstDevice : pendingOffer;
+      const response = await restore(browser, 'send', { email: address });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { ok: true });
+    }
+    assert.equal((await restore(firstDevice, 'send', { email: receiptEmail })).status, 429);
+    const unusedCode = test.emails.get(notPurchased);
+    assert.equal((await restore(pendingOffer, 'verify', { email: notPurchased, code: unusedCode })).status, 404);
+    const initialCode = test.emails.get(receiptEmail);
+    database.prepare('UPDATE pro_restore_codes SET sent_at=? WHERE owner_hash=?').run(Date.now() - 600001, clockHash);
+    assert.equal((await restore(firstDevice, 'verify', { email: receiptEmail, code: initialCode })).status, 400);
+    assert.equal((await restore(firstDevice, 'send', { email: receiptEmail })).status, 200);
+    const code = test.emails.get(receiptEmail);
+    assert.equal((await restore(otherDevice, 'verify', { email: receiptEmail, code })).status, 400);
+    const wrong = String((Number(code) + 1) % 100000000).padStart(8, '0');
+    assert.equal((await restore(firstDevice, 'verify', { email: receiptEmail, code: wrong })).status, 400);
+    const verified = await Promise.all([1, 2].map(() => restore(firstDevice, 'verify', { email: receiptEmail, code })));
+    assert.deepEqual(verified.map((response) => response.status).sort(), [200, 400]);
+    let active = await status(firstDevice);
+    assert.equal(active.expiresAt, (await status(year.token)).expiresAt);
+    assert.equal(active.remainingDays, 365);
+    assert.equal((await request('recovery-code', { token: firstDevice })).status, 404);
+    const checkoutCount = test.checkoutCount;
+    assert.equal((await (await request('checkout', { token: firstDevice })).json()).state, 'active');
+    assert.equal(test.checkoutCount, checkoutCount);
+
+    year.facts.disputed = true;
+    assert.equal((await send({ ...year.event, eventId: 'CHB_Fixture', eventType: 'chargeback.filed' })).status, 200);
+    for (const token of [firstDevice, year.token]) {
+      assert.equal((await status(token)).state, 'revoked');
+      assert.equal((await request('use', { token })).status, 403);
+    }
+    assert.equal((await restore(otherDevice, 'send', { email: receiptEmail })).status, 200);
+    assert.equal((await restore(otherDevice, 'verify', { email: receiptEmail, code: test.emails.get(receiptEmail) })).status, 200);
+    active = await status(otherDevice);
+    assert.equal(active.expiresAt, (await status(week.token)).expiresAt);
+    assert.equal(active.remainingDays, 7);
+    database.prepare('UPDATE pro_orders SET paid_at=paid_at-604800000, expires_at=expires_at-604800000 WHERE id=?').run(week.ref);
+    for (const token of [otherDevice, week.token]) {
+      assert.equal((await status(token)).state, 'expired');
+      assert.equal((await request('use', { token })).status, 403);
+    }
+    const recent = await paidPass('month', 'refund@example.test');
+    const mirrored = await session();
+    assert.equal((await restore(mirrored, 'send', { email: 'refund@example.test' })).status, 200);
+    recent.facts.refunded = true;
+    assert.equal((await restore(mirrored, 'verify', { email: 'refund@example.test', code: test.emails.get('refund@example.test') })).status, 404);
+    assert.equal((await status(recent.token)).state, 'revoked');
+    const throttled = await session();
+    assert.equal((await restore(throttled, 'send', { email: 'attempts@example.test' })).status, 200);
+    const valid = test.emails.get('attempts@example.test');
+    const invalid = String((Number(valid) + 1) % 100000000).padStart(8, '0');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      assert.equal((await restore(throttled, 'verify', { email: 'attempts@example.test', code: invalid })).status, 400);
+    }
+    assert.equal((await restore(throttled, 'verify', { email: 'attempts@example.test', code: valid })).status, 400);
+    console.log('Passed signed payments, first-purchase verification, legacy recovery and email restore including best pass, isolated devices, expiry, replay, rates, refunds and chargebacks.');
+  }
 } finally { test.close(); }

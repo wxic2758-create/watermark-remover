@@ -13,7 +13,7 @@
     {
       "id": "payment-support",
       "title": "Payment and access help",
-      "body": "For a Pro payment, access or refund request, use the email address from checkout and include the Waffo order reference and a short description. You can find the reference on your receipt. Keep your recovery code, card details, photos and logos private."
+      "body": "For a Pro payment, access or refund request, use the email address from checkout and include the Waffo order reference and a short description. You can find the reference on your receipt. To use your pass on another device, choose Restore Pro and enter that same email. If you still need help, include the order reference so we can check the payment. Keep verification codes, card details, photos and logos private."
     }
   ],
   "schema": {

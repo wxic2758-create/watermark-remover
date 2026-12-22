@@ -15,6 +15,7 @@ const paid = process.env.PRO_CHECKOUT === "1";
 const multiQueue = process.env.PRO_MULTI_QUEUE === "1";
 const isolated = paid || process.env.PRO_ISOLATED === "1";
 const payments = paid ? fixture() : null;
+if (payments) payments.enableFirstMonth();
 const screenshotDir = process.env.PRO_EVIDENCE;
 if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
 const local = live ? null : await serve();
@@ -253,21 +254,38 @@ async function advancedFlow(browser, config, tag, count) {
       const link = p.getByRole("link", { name: "Continue to Waffo checkout" });
       await link.waitFor();
       await capture(p, tag + "-checkout");
-      await button(p, "Show recovery code").click();
-      const recovery = await p.getByRole("textbox", { name: /Store this private code/ }).inputValue();
-      assert.match(recovery, /^[A-Za-z0-9_-]{43}$/);
       const popup = p.waitForEvent("popup");
       await link.click();
       const cashier = await popup;
       await cashier.getByText("Simulated checkout").waitFor();
       const ref = [...payments.orders.keys()].at(-1);
+      const receipt = `sandbox-${tag}@example.test`;
+      payments.orders.get(ref).emailOverride = receipt;
       assert.equal((await payments.send(payments.payment(ref))).status, 200);
       await cashier.getByRole("link", { name: "Done" }).click();
-      await cashier.getByText("Pro is active until", { exact: false }).waitFor();
+      await cashier.getByText("Payment confirmed.", { exact: false }).waitFor();
       await cashier.close();
       await button(p, "Check payment status").click();
-      await p.getByText("Pro is active until", { exact: false }).waitFor();
+      await p.getByText("7 days remaining.", { exact: true }).waitFor();
       await capture(p, tag + "-active");
+      const mirror = await context(browser, config);
+      try {
+        const second = mirror.page;
+        await mirror.start("/pricing/");
+        await button(second, "Restore Pro").click();
+        await capture(second, tag + "-restore-email");
+        await second.getByLabel("Payment email").fill(receipt);
+        await button(second, "Send email code").click();
+        await second.getByLabel("8-digit email code").waitFor();
+        await capture(second, tag + "-restore-code");
+        const digits = payments.emails.get(receipt);
+        await second.getByLabel("8-digit email code").fill(`${digits.slice(0, 4)} ${digits.slice(4)}`);
+        await button(second, "Restore Pro").click();
+        await second.getByText("Pro restored.", { exact: false }).waitFor();
+        assert.equal(await second.locator(".pro-checkout strong").last().textContent(),
+          await p.locator(".pro-checkout strong").last().textContent());
+        await capture(second, tag + "-restore-confirmed");
+      } finally { await mirror.ctx.close(); }
       await button(p, logoEntry ? "Continue free" : "Continue free in batches").click();
       if (logoEntry) {
         await p.getByAltText("New logo").waitFor();

@@ -35,7 +35,7 @@ function showOnce() {
   return true;
 }
 
-export default function ProOffer(props: OfferProps & { close: () => void; general?: boolean }) {
+export default function ProOffer(props: OfferProps & { close: () => void; general?: boolean; restoreOnly?: boolean }) {
   const [firstMonth, setFirstMonth] = useState(false);
   const status = useRef<ProStatus | undefined>(undefined);
   function dismiss() {
@@ -45,6 +45,12 @@ export default function ProOffer(props: OfferProps & { close: () => void; genera
       setFirstMonth(true);
     } else props.close();
   }
+
+  if (props.restoreOnly && Checkout) return <Modal label="Restore Pro" close={props.close} styleName="batch-offer">
+    <Suspense fallback={<p role="status">Checking Pro availability…</p>}>
+      <Checkout fallback={unavailable} embedded close={props.close} restoreOnly />
+    </Suspense>
+  </Modal>;
 
   if (firstMonth && Checkout) return <Modal key="first-month" label="First-purchase offer" close={props.close} styleName="batch-offer first-month-offer">
     <h2>{discount.percent}% off your first 30 days</h2>
@@ -64,7 +70,7 @@ export default function ProOffer(props: OfferProps & { close: () => void; genera
 }
 
 export function PricingOffer() {
-  return <div id="pro"><Offer source="pricing" audience="pricing" /></div>;
+  return <div id="pro"><div id="restore-pro"><Offer source="pricing" audience="pricing" /></div></div>;
 }
 
 function Offer({ source, audience, selected, close, general, onStatus }: OfferProps & { general?: boolean; onStatus?: (next: ProStatus) => void }) {

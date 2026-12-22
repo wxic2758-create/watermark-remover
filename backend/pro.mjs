@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { checkout, orderFacts, signedEvent } from './waffo.mjs';
+import { checkout, orderFacts, paidOrdersForEmail, signedEvent } from './waffo.mjs';
 import { cleanEmail, eligibleEmail, emailKey, firstMonthBrowser, firstMonthStatus, priorPayment, rejectEmail, sendCode, verifyCode } from './first-month.mjs';
+import { consumeRestoreCode, sendRestoreCode } from './restore-pro.mjs';
 import plans from '../lib/pro-plans.json' with { type: 'json' };
 import firstMonth from '../lib/first-month.json' with { type: 'json' };
 
@@ -63,9 +64,17 @@ async function bytes(request, limit) {
 
 function owned(config, token) {
   if (!token) return null;
-  return config.db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND owner_hash=?
-    ORDER BY (state IN ('creating','pending','paid')) DESC, created_at DESC LIMIT 1`)
-    .bind(config.mode, hash(token)).first();
+  const owner = hash(token);
+  return config.db.prepare(`SELECT * FROM (
+      SELECT * FROM pro_orders WHERE mode=? AND owner_hash=?
+      UNION ALL
+      SELECT orders.* FROM pro_restored_passes AS pass JOIN pro_orders AS orders ON orders.id=pass.order_id
+      WHERE pass.mode=? AND pass.owner_hash=? AND orders.mode=pass.mode
+    )
+    ORDER BY (state='paid' AND expires_at>?) DESC,
+      CASE WHEN state='paid' AND expires_at>? THEN expires_at END DESC,
+      (state IN ('creating','pending','paid')) DESC, created_at DESC LIMIT 1`)
+    .bind(config.mode, owner, config.mode, owner, Date.now(), Date.now()).first();
 }
 
 function status(config, order) {
@@ -74,9 +83,11 @@ function status(config, order) {
   if (state === 'creating') state = 'pending';
   return { available: config.sales, mode: config.mode, state,
     plans: config.catalog.map((plan) => plan.id),
+    ...(config.email && config.firstMonthKey ? { restoreAvailable: true } : {}),
     ...(order ? { passDays: order.pass_days ?? 7 } : {}),
     ...(order?.first_price_cents ? { firstMonthOrderPrice: (order.first_price_cents / 100).toFixed(2) } : {}),
-    ...(state === 'active' ? { expiresAt: new Date(order.expires_at).toISOString() } : {}),
+    ...(state === 'active' ? { expiresAt: new Date(order.expires_at).toISOString(),
+      remainingDays: Math.max(1, Math.ceil((order.expires_at - Date.now()) / day)) } : {}),
     ...(state === 'pending' && order.checkout_url && order.session_expires_at > Date.now()
       ? { checkoutUrl: order.checkout_url } : {}),
   };
@@ -126,13 +137,14 @@ async function start(config, token, request) {
   if (!plan) return json(400, { error: 'invalid_plan' });
   const now = Date.now();
   const owner = hash(token);
+  const current = await owned(config, token);
+  if (status(config, current).state === 'active') return json(200, await currentStatus(config, token, current));
   let buyer;
   if (promotion) {
     if (!config.firstMonthOpen || !config.firstMonthCoupon || !config.firstMonthKey || !config.email || choice !== 'month') {
       return json(409, { error: 'offer_unavailable' });
     }
-    const existing = await owned(config, token);
-    if (['pending', 'active'].includes(status(config, existing).state)) return json(200, await currentStatus(config, token, existing));
+    if (status(config, current).state === 'pending') return json(200, await currentStatus(config, token, current));
     buyer = await firstMonthBrowser(config, owner);
     if (!buyer || buyer.rejected || await priorPayment(config, owner)) return json(409, { error: 'offer_ineligible' });
     if (!await eligibleEmail(config, buyer)) {
@@ -151,16 +163,21 @@ async function start(config, token, request) {
     .bind(config.mode, owner, now, now - 60000);
   const id = `wmrn_${crypto.randomUUID()}`;
   const hold = now + 12 * 60000;
+  const noRestoredPass = `NOT EXISTS (SELECT 1 FROM pro_restored_passes AS pass
+    JOIN pro_orders AS orders ON orders.id=pass.order_id AND orders.mode=pass.mode
+    WHERE pass.mode=? AND pass.owner_hash=? AND orders.state='paid' AND orders.expires_at>?)`;
   // Expired Waffo codes stay reserved until they can no longer be used outside the hosted session.
   const reserve = buyer ? config.db.prepare(`INSERT OR IGNORE INTO pro_orders
     (id,owner_hash,mode,store_id,product_id,created_at,pass_days,first_email_hash,first_hold_until,first_price_cents,state)
     SELECT ?,?,?,?,?,?,?,?,?,?,'creating'
     WHERE NOT EXISTS (SELECT 1 FROM pro_orders WHERE mode=? AND first_email_hash=? AND first_hold_until>?)
-      AND NOT EXISTS (SELECT 1 FROM pro_orders WHERE mode=? AND owner_hash=? AND (paid_at IS NOT NULL OR state='revoked'))`)
-    .bind(id, owner, config.mode, config.store, plan.product, now, plan.days, buyer.email_hash, hold, cents(firstMonth.price), config.mode, buyer.email_hash, now, config.mode, owner)
+      AND NOT EXISTS (SELECT 1 FROM pro_orders WHERE mode=? AND owner_hash=? AND (paid_at IS NOT NULL OR state='revoked'))
+      AND ${noRestoredPass}`)
+    .bind(id, owner, config.mode, config.store, plan.product, now, plan.days, buyer.email_hash, hold, cents(firstMonth.price), config.mode, buyer.email_hash, now, config.mode, owner, config.mode, owner, now)
     : config.db.prepare(`INSERT OR IGNORE INTO pro_orders
-    (id,owner_hash,mode,store_id,product_id,created_at,pass_days,state) VALUES (?,?,?,?,?,?,?,'creating')`)
-    .bind(id, owner, config.mode, config.store, plan.product, now, plan.days);
+    (id,owner_hash,mode,store_id,product_id,created_at,pass_days,state)
+    SELECT ?,?,?,?,?,?,?,'creating' WHERE ${noRestoredPass}`)
+    .bind(id, owner, config.mode, config.store, plan.product, now, plan.days, config.mode, owner, now);
   const [, inserted] = await config.db.batch([closeOrExpire, reserve]);
   if (!inserted.meta.changes) {
     const existing = await owned(config, token);
@@ -214,6 +231,61 @@ function matches(order, providerOrder) {
     catch { return false; }
   }
   return metadata?.wmrnOrder === order.id && metadata?.wmrnProduct === order.product_id;
+}
+
+async function restorePass(config, token, email) {
+  const { db, mode, store } = config;
+  const owner = hash(token);
+  const eligible = new Set();
+  const revoked = new Set();
+  for await (const payments of paidOrdersForEmail(config, email)) {
+    const matchesEmail = payments.filter((payment) => payment.onetimeOrder?.status === 'completed' &&
+      cleanEmail(payment.onetimeOrder.buyerEmail, 254) === email && tagged(payment.id, 'PAY'));
+    if (!matchesEmail.length) continue;
+    const { results } = await db.prepare(`SELECT * FROM pro_orders
+      WHERE mode=? AND store_id=? AND state='paid' AND expires_at>?
+      AND provider_payment_id IN (SELECT value FROM json_each(?))`)
+      .bind(mode, store, Date.now(), JSON.stringify(matchesEmail.map((payment) => payment.id))).all();
+    const byId = new Map(results.map((order) => [order.provider_payment_id, order]));
+    for (const payment of matchesEmail) {
+      const order = byId.get(payment.id);
+      if (!order || payment.status !== 'succeeded' || payment.orderMerchantExternalId !== order.id ||
+          payment.orderId !== order.provider_order_id || payment.onetimeOrder.id !== order.provider_order_id) continue;
+      // Waffo omits merchant metadata on orders nested under payments.
+      // The top-level order lookup supplies the same signed-payment checks used at fulfillment.
+      const facts = await orderFacts(config, order.id);
+      if (!Array.isArray(facts.onetimeOrders) || !Array.isArray(facts.payments)) throw new Error('Missing order facts');
+      if (facts.onetimeOrders.length !== 1 || facts.payments.length !== 1) continue;
+      const [current] = facts.onetimeOrders;
+      const [settled] = facts.payments;
+      if (current.id !== order.provider_order_id || current.status !== 'completed' || current.currency !== 'USD' ||
+          cleanEmail(current.buyerEmail, 254) !== email || !matches(order, current) || settled.id !== payment.id ||
+          settled.orderId !== current.id || settled.orderMerchantExternalId !== order.id || settled.status !== 'succeeded') continue;
+      if (settled.refundStatus === 'refunded' || payment.refundStatus === 'refunded' || payment.isFullyRefunded || payment.chargebacks?.length) {
+        revoked.add(order.id);
+        continue;
+      }
+      const plan = config.catalog.find((entry) => entry.product === order.product_id && entry.days === order.pass_days);
+      if (plan && ['none', 'failed'].includes(settled.refundStatus) && ['none', 'failed'].includes(payment.refundStatus) &&
+          payment.isFullyRefunded === false && Array.isArray(payment.chargebacks) &&
+          validPayment(order, current, settled, cents(plan.price), config)) {
+        eligible.add(order.id);
+      }
+    }
+  }
+  if (revoked.size) {
+    await db.prepare(`UPDATE pro_orders SET state='revoked' WHERE mode=? AND store_id=? AND state='paid'
+      AND id IN (SELECT value FROM json_each(?))`).bind(mode, store, JSON.stringify([...revoked])).run();
+  }
+  if (!eligible.size) return json(404, { error: 'no_active_pass' });
+  const linked = await db.prepare(`INSERT INTO pro_restored_passes(mode,owner_hash,order_id)
+    SELECT mode,?,id FROM pro_orders WHERE mode=? AND store_id=? AND state='paid' AND expires_at>?
+      AND id IN (SELECT value FROM json_each(?))
+    ORDER BY expires_at DESC, paid_at DESC, id LIMIT 1
+    ON CONFLICT(mode,owner_hash) DO UPDATE SET order_id=excluded.order_id`)
+    .bind(owner, mode, store, Date.now(), JSON.stringify([...eligible])).run();
+  if (!linked.meta.changes) return json(404, { error: 'no_active_pass' });
+  return json(200, await currentStatus(config, token, await owned(config, token)), token);
 }
 
 async function webhook(request, config) {
@@ -298,8 +370,24 @@ export async function pro(request, env) {
     if (request.method !== 'POST') return json(405, { error: 'method' });
     if (action === 'webhook') return await webhook(request, config);
     if (request.headers.get('origin') !== config.origin) return json(403, { error: 'origin' });
-    if (action === 'session' && config.sales) return json(200, { ok: true }, token ?? secret());
+    if (action === 'session' && (config.sales || (config.email && config.firstMonthKey))) return json(200, { ok: true }, token ?? secret());
     if (action === 'checkout') return await start(config, token, request);
+    if (action === 'restore-send' || action === 'restore-verify') {
+      if (!config.email || !config.firstMonthKey) return json(404, { error: 'unavailable' });
+      if (!token) return json(409, { error: 'session_required' });
+      let body;
+      try { body = JSON.parse(new TextDecoder().decode(await bytes(request, 512))); }
+      catch { return json(400, { error: 'invalid_input' }); }
+      const email = cleanEmail(body?.email, 254);
+      if (!email) return json(400, { error: 'invalid_email' });
+      if (action === 'restore-send') {
+        const sent = await sendRestoreCode(config, hash(token), email, request.headers.get('CF-Connecting-IP') ?? '');
+        return sent ? json(200, { ok: true }) : json(429, { error: 'verification_limit' });
+      }
+      if (typeof body?.code !== 'string' || !/^\d{8}$/.test(body.code) ||
+          !await consumeRestoreCode(config, hash(token), email, body.code)) return json(400, { error: 'invalid_code' });
+      return await restorePass(config, token, email);
+    }
     if (action === 'offer-send' || action === 'offer-verify') {
       if (!config.sales || !config.firstMonthOpen || !config.firstMonthCoupon || !config.firstMonthKey || !config.email || !token) {
         return json(409, { error: 'offer_unavailable' });
@@ -334,7 +422,10 @@ export async function pro(request, env) {
       try { code = JSON.parse(new TextDecoder().decode(await bytes(request, 256))).code; }
       catch { return json(400, { error: 'invalid_code' }); }
       if (typeof code !== 'string' || !keyFormat.test(code)) return json(400, { error: 'invalid_code' });
-      const found = status(config, await owned(config, code));
+      const original = await config.db.prepare(`SELECT * FROM pro_orders
+        WHERE mode=? AND store_id=? AND owner_hash=? AND state='paid' AND expires_at>?`)
+        .bind(config.mode, config.store, hash(code), Date.now()).first();
+      const found = status(config, original);
       if (found.state !== 'active') return json(404, { error: 'inactive_code' });
       if (token && token !== code && ['active', 'pending'].includes(status(config, await owned(config, token)).state)) {
         return json(409, { error: 'existing_pass' });
@@ -342,7 +433,8 @@ export async function pro(request, env) {
       return json(200, found, code);
     }
     const order = await owned(config, token);
-    if (action === 'recovery-code' && ['pending', 'active'].includes(status(config, order).state)) return json(200, { code: token });
+    if (action === 'recovery-code' && token && order?.owner_hash === hash(token) &&
+        ['pending', 'active'].includes(status(config, order).state)) return json(200, { code: token });
     if (action === 'reconcile') {
       await reconcileExpired(config, order);
       return json(200, await currentStatus(config, token, await owned(config, token)));

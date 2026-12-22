@@ -101,6 +101,24 @@ export async function orderFacts(config, ref) {
   });
 }
 
+export async function* paidOrdersForEmail(config, email) {
+  const pageSize = 50;
+  for (let offset = 0; ; offset += pageSize) {
+    const { payments } = await post(config, '/v1/graphql', {
+      query: `query($store: String!, $email: String!, $limit: Int!, $offset: Int!) {
+        payments(storeId: $store, filter: {buyerEmail: {contains: $email}, status: {eq: "succeeded"}},
+          limit: $limit, offset: $offset) {
+          id orderId status orderMerchantExternalId refundStatus isFullyRefunded chargebacks { id }
+          onetimeOrder { id status buyerEmail }
+        }
+      }`, variables: { store: config.store, email, limit: pageSize, offset },
+    });
+    if (!Array.isArray(payments)) throw new Error('Missing payment history');
+    yield payments;
+    if (payments.length < pageSize) return;
+  }
+}
+
 export function signedEvent(raw, header, config) {
   const match = /^(?:t=(\d{13}),\s*v1=([A-Za-z0-9+/]+={0,2}))$/.exec(header || '');
   if (!match || Number(match[1]) > Date.now() + 60000 || Number(match[1]) < Date.now() - 2700000) return null;

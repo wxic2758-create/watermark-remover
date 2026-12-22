@@ -102,3 +102,24 @@
 .pro-payment-links a {
   text-decoration: underline;
 }
+.pro-restore {
+  overflow-wrap: anywhere;
+}
+.pro-restore h2 {
+  margin-bottom: .6rem;
+}
+.pro-restore-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .65rem;
+}
+.pro-restore .button {
+  min-height: 44px;
+}
+.pro-legacy-link {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}

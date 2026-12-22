@@ -20,11 +20,13 @@ export function fixture() {
   database.exec(readFileSync(new URL('../migrations/0003_pro_orders.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../migrations/0004_pro_pass_days.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../migrations/0005_first_month.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../migrations/0006_restore_pro.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const statement = database.prepare(query);
       return { bind(...params) { return {
         async first() { return statement.get(...params) ?? null; },
+        async all() { return { results: statement.all(...params) }; },
         run() { return { meta: statement.run(...params) }; },
       }; } };
     },
@@ -100,24 +102,38 @@ export function fixture() {
         ] })) } } });
     }
     assert.equal(body.variables.store, env.WAFFO_STORE_ID);
+    const facts = (ref) => {
+      const order = orders.get(ref);
+      if (!order?.data) return null;
+      const data = order.data;
+      const subtotal = prices.get(order.body.productId);
+      const priceSnapshot = { currency: 'USD', subtotal, taxAmount: '0.37', total: (Number(subtotal) + 0.37).toFixed(2), discountAmount: '0.00' };
+      const paymentSnapshot = order.body.promotionCode
+        ? { ...priceSnapshot, subtotal: '7.99', total: order.amountOverride ?? '8.36', discountAmount: '2.00', listTotal: priceSnapshot.total }
+        : priceSnapshot;
+      return {
+        id: data.paymentId, orderId: data.orderId, status: 'succeeded', orderMerchantExternalId: ref,
+        refundStatus: order.refunded ? 'refunded' : 'none', isFullyRefunded: Boolean(order.refunded),
+        chargebacks: order.disputed ? [{ id: 'CHB_Fixture' }] : [], snapshotAmountDetails: paymentSnapshot,
+        onetimeOrder: { id: data.orderId, status: data.orderStatus, currency: 'USD',
+          buyerEmail: order.emailOverride ?? order.body.buyerEmail,
+          orderMerchantExternalId: ref, metadata: JSON.stringify(order.body.metadata), priceSnapshot },
+      };
+    };
+    if (body.variables.offset != null) {
+      const { email, limit, offset } = body.variables;
+      const paid = [...orders.keys()].map(facts).filter((item) =>
+        item?.onetimeOrder.buyerEmail?.toLowerCase().includes(email));
+      return Response.json({ data: { payments: paid.slice(offset, offset + limit).map((item) => ({
+        ...item, onetimeOrder: { id: item.onetimeOrder.id, buyerEmail: item.onetimeOrder.buyerEmail, status: item.onetimeOrder.status },
+      })) } });
+    }
     if (body.variables.email) {
       const history = (email) => previousBuyers.has(email) ? [{ id: 'ORD_Previous' }] : [];
       return Response.json({ data: { original: history(body.variables.email), normalized: history(body.variables.canonical) } });
     }
-    const order = orders.get(body.variables.ref);
-    if (!order?.data) return Response.json({ data: { onetimeOrders: [], payments: [] } });
-    const data = order.data;
-    const subtotal = prices.get(order.body.productId);
-    const priceSnapshot = { currency: 'USD', subtotal, taxAmount: '0.37', total: (Number(subtotal) + 0.37).toFixed(2), discountAmount: '0.00' };
-    const paymentSnapshot = order.body.promotionCode
-      ? { ...priceSnapshot, subtotal: '7.99', total: order.amountOverride ?? '8.36', discountAmount: '2.00', listTotal: priceSnapshot.total }
-      : priceSnapshot;
-    return Response.json({ data: { onetimeOrders: [{ id: data.orderId, status: data.orderStatus, currency: 'USD',
-      buyerEmail: order.emailOverride ?? order.body.buyerEmail,
-      orderMerchantExternalId: body.variables.ref, metadata: JSON.stringify(order.body.metadata), priceSnapshot }], payments: [{
-      id: data.paymentId, orderId: data.orderId, status: 'succeeded', orderMerchantExternalId: body.variables.ref,
-      refundStatus: order.refunded ? 'refunded' : 'none', snapshotAmountDetails: paymentSnapshot,
-    }] } });
+    const payment = facts(body.variables.ref);
+    return Response.json({ data: { onetimeOrders: payment ? [payment.onetimeOrder] : [], payments: payment ? [payment] : [] } });
   };
   const request = (action, { method = 'POST', token, headers, body, base = origin, config = env } = {}) => worker.fetch(
     new Request(base + apiPath + action, { method, headers: { origin: base, 'X-WMRN-Test-Access': env.WMRN_PRO_TEST_ACCESS,

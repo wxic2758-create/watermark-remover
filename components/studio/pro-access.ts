@@ -8,6 +8,8 @@ export type ProStatus = {
   mode?: "test" | "prod";
   state: "none" | "pending" | "active" | "closed" | "expired" | "revoked";
   expiresAt?: string;
+  remainingDays?: number;
+  restoreAvailable?: boolean;
   checkoutUrl?: string;
   plans?: string[];
   passDays?: number;
