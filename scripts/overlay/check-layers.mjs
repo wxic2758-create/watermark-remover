@@ -145,3 +145,58 @@ function partialSeal(double) {
 }
 partialSeal(false);
 partialSeal(true);
+
+// An already complete repeat must avoid unnecessary second-pass inference.
+// When a clipped copy is missing, keep the fallback until the independent
+// detector agrees with the rest of the pattern.
+assert.equal(worker.hasRepeatGaps(gt, W, H), false);
+const partial = gt.slice();
+for (let row = 0; row < 90; row++) partial.fill(0, row * W, row * W + 120);
+assert.equal(worker.hasRepeatGaps(partial, W, H), true);
+assert.equal(
+  worker.select(
+    rgba,
+    W,
+    H,
+    new Float32Array(n).fill(-9),
+    new Float32Array((W >> 1) * (H >> 1)).fill(-9),
+    partial,
+    true,
+  ),
+  null,
+);
+assert.equal(
+  worker.neutralGrid(new Uint8ClampedArray(640 * 480 * 4).fill(70), 640, 480),
+  undefined,
+);
+// Synthetic consensus from two scales. A missing line in the original
+// proposal must not create a new mask.
+const diagonal = new Uint8ClampedArray(640 * 480 * 4).fill(182);
+const prior = new Uint8Array(640 * 480);
+const emptyPrior = prior.slice();
+for (let y = 0; y < 480; y++)
+  for (let x = 120; x < 520; x++) {
+    const i = y * 640 + x;
+    if (x % 40 > 10 || Math.abs(y - 350 + x * 0.35) > 24) continue;
+    diagonal.fill(108, 4 * i, 4 * i + 3);
+    if (x > 240) prior[i] = 1;
+  }
+const infer = worker.predict;
+try {
+  worker.predict = (_, pixels, width, height) => {
+    const size = width * height;
+    const result = new Float32Array(4 * size).fill(0.35);
+    for (let i = 0; i < size; i++) result[i] = pixels[4 * i] < 142 ? 6 : -7;
+    return result;
+  };
+  assert.equal(
+    worker.slantedInk({}, diagonal, 640, 480, emptyPrior),
+    undefined,
+  );
+  const joined = worker.slantedInk({}, diagonal, 640, 480, prior);
+  const missed = 293 * 640 + 164;
+  assert.ok(joined && joined[missed] && joined.delta[missed * 3] > 50);
+  assert.equal(joined[50 * 640 + 164], 0);
+} finally {
+  worker.predict = infer;
+}

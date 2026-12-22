@@ -332,9 +332,9 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         if (ctl.signal.aborted) return;
         if (caption) candidates[0] = caption;
       }
-      if (!repeated.length) {
+      if (!repeated.length || (repeated.length >= 6 && pixels.original.width * pixels.original.height <= 1500000)) {
         run({action:"scan", progress:.9, index:0, total:1});
-        candidates = await reviewLayers(pixels.original, shot.file, candidates, ctl.signal);
+        candidates = await reviewLayers(pixels.original, shot.file, candidates, ctl.signal, repeated.length > 0);
         if (ctl.signal.aborted) return;
       }
       if (candidates.length) {

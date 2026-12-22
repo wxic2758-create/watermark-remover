@@ -24,7 +24,41 @@ self.onmessage = async ({ data: { rgba, w, h, mask, search, bytes } }) => {
     } = await WebAssembly.instantiate(bytes);
     const z = predict(model, rgba, w, h);
     if (search) searchViews(model, rgba, w, h, z);
-    const match = combine(mask, rgba, w, h, z, search);
+    let match = combine(mask, rgba, w, h, z, search);
+    if (search && match?.uncertain) {
+      // Only revisit a weak, validated dark line. Never introduce a new
+      // suggestion by lowering the threshold on an empty image.
+      const dim = Uint8ClampedArray.from(rgba, (c) => c * 0.42);
+      const second = predict(model, dim, w, h);
+      searchViews(model, dim, w, h, second);
+      const combined = z.slice(),
+        n = w * h;
+      for (let i = 0; i < n; i++)
+        combined[i] = Math.max(z[i], 0.9 * second[i] + 0.1 * z[i]);
+      const enhanced = combined.slice();
+      for (let y = 3; y < h - 3; y++)
+        for (let x = 3; x < w - 3; x++) {
+          const i = y * w + x;
+          if (combined[i] >= 2.1 || combined[i] < -5.8) continue;
+          let spatial = 0;
+          for (let dy = -3; dy <= 3; dy++)
+            for (let dx = -3; dx <= 3; dx++)
+              if (combined[i + dx + w * dy] > -2) spatial++;
+          if (spatial >= 6)
+            enhanced[i] +=
+              1.8 *
+              Math.min(1, spatial / 14) *
+              (1 - Math.max(0, combined[i] / 2.1));
+        }
+      const candidate = combine(mask, rgba, w, h, enhanced, true);
+      if (
+        candidate?.delta &&
+        trimCaption(candidate, z, w, h) &&
+        candidate.extended.reduce((s, x) => s + x, 0) <
+          match.extended.reduce((s, x) => s + x, 0) * 1.7
+      )
+        match = candidate;
+    }
     self.postMessage(match || null);
   } catch {
     self.postMessage(null);
@@ -356,7 +390,11 @@ function combine(mask, rgba, w, h, z, search = false) {
       extended[i] = 0;
       delta.fill(0, 3 * i, 3 * i + 3);
     }
-  return { extended, delta: Int16Array.from(delta, Math.round) };
+  return {
+    extended,
+    delta: Int16Array.from(delta, Math.round),
+    uncertain: dark && loss > 0.135 && alpha < 0.6 && color > 6,
+  };
 }
 
 // On a nearly black flat background the difference at the end of a
@@ -453,4 +491,30 @@ function refine(delta, extended, prob, rgba, gray, w, h, dark, alpha) {
             (dark
               ? 0.26
               : Math.min(1, 0.14 + prob[i] * 7) * Math.min(1, gray[i] / 18));
+}
+
+// On weak searches a highlight at either end of a line can look like
+// another letter. Anchor the ends to dense runs in BOTH orientations.
+function trimCaption(candidate, z, w, h) {
+  const columns = new Uint16Array(w);
+  for (let i = 0; i < w * h; i++)
+    if (candidate.extended[i] && z[i] > 3) columns[i % w]++;
+  const runs = new Uint16Array(w);
+  let peak = 0;
+  for (let x = 10; x < w - 10; x++) {
+    let s = 0;
+    for (let u = x - 10; u <= x + 10; u++) s += columns[u];
+    peak = Math.max(peak, s);
+    runs[x] = s;
+  }
+  if (peak < 150) return false;
+  const l = runs.findIndex((x) => x > peak * 0.57),
+    r = runs.findLastIndex((x) => x > peak * 0.57);
+  if (r - l < w * 0.23) return false;
+  for (let i = 0; i < w * h; i++)
+    if (i % w < l - 15 || i % w > r + 15) {
+      candidate.extended[i] = 0;
+      candidate.delta.fill(0, i * 3, i * 3 + 3);
+    }
+  return true;
 }

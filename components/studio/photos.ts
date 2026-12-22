@@ -921,6 +921,7 @@ export async function reviewLayers(
   file: Blob,
   marks: Stroke[],
   signal: AbortSignal,
+  repeat = false,
 ) {
   if (signal.aborted || marks.some((m) => patches.has(m))) return marks;
   const scale = Math.min(
@@ -967,7 +968,7 @@ export async function reviewLayers(
       };
       loadLayerWeights()
         .then((bytes) => {
-          if (!done) worker.postMessage({ rgba, W, H, base, bytes, native: scale === 1 }, [rgba.buffer, base.buffer]);
+          if (!done) worker.postMessage({ rgba, W, H, base, bytes, native: scale === 1, repeat }, [rgba.buffer, base.buffer]);
         })
         .catch(stop);
     });

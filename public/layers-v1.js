@@ -1,6 +1,6 @@
 "use strict";
 self.onmessage = async ({
-  data: { rgba, W, H, base, bytes, native = true },
+  data: { rgba, W, H, base, bytes, native = true, repeat = false },
 }) => {
   try {
     if (
@@ -13,6 +13,10 @@ self.onmessage = async ({
     )
       throw Error();
     self.postMessage("ready");
+    if (repeat && (!native || !hasRepeatGaps(base, W, H))) {
+      self.postMessage(null);
+      return;
+    }
     const {
       instance: { exports: model },
     } = await WebAssembly.instantiate(bytes);
@@ -28,8 +32,12 @@ self.onmessage = async ({
         }
     const b = predict(model, small, w, h);
     const z = predict(model, rgba, W, H);
-    const mask = select(rgba, W, H, z, b, base);
-    if (mask?.axis || (native && mask?.checkPale)) {
+    let mask = select(rgba, W, H, z, b, base, repeat);
+    if (
+      (native && mask?.slanted) ||
+      mask?.axis ||
+      (native && mask?.checkPale)
+    ) {
       // The independent estimate is optional. A failed download must not
       // discard the first pass or hold up painting the selection.
       try {
@@ -49,8 +57,11 @@ self.onmessage = async ({
         const {
           instance: { exports: wide },
         } = await WebAssembly.instantiate(bytes);
-        if (mask.checkPale) paleLine(wide, rgba, W, H, mask);
-        else {
+        const linked =
+          native && mask.slanted && slantedInk(wide, rgba, W, H, mask);
+        if (linked) mask = linked;
+        else if (mask.checkPale) paleLine(wide, rgba, W, H, mask);
+        else if (mask.axis) {
           const view = predict(wide, small, w, h, 4);
           if (mask.axis.h < 20) {
             const a = Math.floor(W / 3),
@@ -86,6 +97,7 @@ self.onmessage = async ({
       } catch {}
     }
     if (!mask || mask.reduce((n, a) => n + a, 0) > W * H * 0.16) throw Error();
+    if (mask.onlyIfLinked) throw Error();
     const delta = mask.delta || null;
     self.postMessage(
       { extended: mask, delta },
@@ -215,7 +227,7 @@ function regions(z, b, W, H) {
 }
 // Require an area of sustained support. One bright pixel or one vote
 // from the smaller view is not enough to mark an object in the scene.
-function select(rgba, W, H, z, b, base) {
+function select(rgba, W, H, z, b, base, repeat) {
   const { list, heat, gw, gh, cell } = regions(z, b, W, H);
   for (const o of list) o.caption = lowerType(rgba, heat, W, H, o);
   const good = list.filter(
@@ -233,9 +245,24 @@ function select(rgba, W, H, z, b, base) {
             o.b - o.t > 94))),
   );
   const grid = good.length >= 4 ? tileMask(heat, W, H) : null;
+  if (repeat) {
+    // Only supersede an existing repeat match when the independent
+    // grid explains the old marks AND finds missing copies.
+    if (!grid) return null;
+    let total = 0,
+      shared = 0,
+      missing = 0;
+    for (let i = 0; i < base.length; i++) {
+      if (base[i]) {
+        total++;
+        if (grid.mask[i]) shared++;
+      } else if (grid.mask[i] && heat[i] > 2) missing++;
+    }
+    if (shared < total * 0.85 || missing < total * 0.025) return null;
+  }
   if (grid) {
     grid.mask.delta = restoreGrid(rgba, W, H, grid.mask, grid.P, grid.Q);
-    return grid.mask;
+    return repeat && !grid.mask.delta ? null : grid.mask;
   }
   const keep = good.filter((o) => {
     if (
@@ -259,6 +286,8 @@ function select(rgba, W, H, z, b, base) {
   });
   const N = W * H;
   if (!keep.length) {
+    const faint = neutralGrid(rgba, W, H);
+    if (faint) return faint;
     let ink = 0,
       agree = 0,
       dark = 0,
@@ -294,6 +323,24 @@ function select(rgba, W, H, z, b, base) {
     }
     return null;
   }
+  // A small printed detail inside a product is poor evidence of an
+  // overlay if the first pass marked a much larger part of the object.
+  const priorSize = base.reduce((s, x) => s + x, 0);
+  const inside = (o) =>
+    o.l > W * 0.13 &&
+    o.r < W * 0.87 &&
+    o.t > H * 0.16 &&
+    o.b < H * 0.82 &&
+    o.r - o.l < W * 0.11 &&
+    o.b - o.t < H * 0.12 &&
+    o.r - o.l < 1.6 * (o.b - o.t);
+  if (priorSize > N * 0.012 && keep.length <= 3 && keep.every(inside))
+    return new Uint8Array(N);
+  const caption = keep.find((o) => o.caption === 2 && o.r - o.l > W * 0.24);
+  if (caption && priorSize > N * 0.02 && keep.some(inside)) {
+    for (let i = keep.length - 1; i >= 0; i--)
+      if (inside(keep[i])) keep.splice(i, 1);
+  }
   const ink = new Uint8Array(N),
     guide = new Uint8Array(N);
   for (const o of keep) {
@@ -328,12 +375,11 @@ function select(rgba, W, H, z, b, base) {
         }
     }
   // Keep prior edges that the independent pass also localizes.
-  let n = 0,
-    matched = 0,
+  const n = priorSize;
+  let matched = 0,
     selected = 0,
     added = 0;
   for (let i = 0; i < N; i++) {
-    if (base[i]) n++;
     if (mask[i]) {
       selected++;
       if (base[i]) matched++;
@@ -343,9 +389,37 @@ function select(rgba, W, H, z, b, base) {
   const confidentLine =
     keep.length === 1 &&
     keep[0].caption === 2 &&
-    selected >= 0.25 * n &&
+    selected >= (caption ? 0.15 : 0.25) * n &&
     matched > selected * 0.7;
-  if (!confidentLine) {
+  const bounds = {
+    l: Math.min(...keep.map((o) => o.l)),
+    r: Math.max(...keep.map((o) => o.r)),
+    t: Math.min(...keep.map((o) => o.t)),
+    b: Math.max(...keep.map((o) => o.b)),
+  };
+  const span = bounds.r - bounds.l,
+    height = bounds.b - bounds.t;
+  const oblique =
+    keep.length <= 6 &&
+    span > W * 0.28 &&
+    height > H * 0.14 &&
+    height < span * 0.85 &&
+    bounds.t > H * 0.08 &&
+    bounds.b < H * 0.92 &&
+    selected > N * 0.009 &&
+    !mask.solidBadge;
+  const aligned =
+    keep.length <= 5 &&
+    span > W * 0.27 &&
+    height < H * 0.11 &&
+    bounds.t > H * 0.2 &&
+    bounds.b < H * 0.76 &&
+    selected > n * 0.66 &&
+    matched > n * 0.65 &&
+    added > n * 0.082 &&
+    keep.every((o) => o.agree >= 250);
+  if (oblique) mask.slanted = true;
+  if (!confidentLine && !aligned) {
     if (n && matched > 0 && selected < 0.24 * n && added < 0.045 * n)
       return null;
     if (n && matched > n * 0.36 && selected < 0.52 * n && added < n * 0.055)
@@ -355,8 +429,11 @@ function select(rgba, W, H, z, b, base) {
       matched > n * 0.45 &&
       added < matched * 0.36 &&
       selected > n * 0.58
-    )
-      return null;
+    ) {
+      if (!oblique) return null;
+      mask.onlyIfLinked = true;
+      return mask;
+    }
     if (n && matched > 0 && selected < n * 0.63 && added < n * 0.11) {
       let strong = 0,
         excluded = 0;
@@ -412,7 +489,90 @@ function select(rgba, W, H, z, b, base) {
 
 // Recover faint tiles when the initial pass only saw a few disconnected
 // letters. Require two independent repeat periods supported across the image.
-function tileMask(z, W, H) {
+function neutralGrid(rgba, W, H) {
+  // A translucent white stroke weakens chroma. Compare a smoothed
+  // neutral component against its neighborhood to suppress grain.
+  if (W < 512 || H < 384) return;
+  const n = W * H,
+    z = new Float32Array(n);
+  let rough = 0;
+  for (let i = 0; i < n; i++) {
+    const r = rgba[i * 4],
+      g = rgba[i * 4 + 1],
+      b = rgba[i * 4 + 2];
+    z[i] = Math.min(r, g, b) - 0.75 * Math.max(r, g, b);
+    if (i % W && Math.abs(g - rgba[i * 4 - 3]) > 12) rough++;
+  }
+  if (rough < n * 0.12) return;
+  const heat = new Float32Array(n).fill(-12);
+  for (let y = 7; y < H - 7; y++)
+    for (let x = 7; x < W - 7; x++) {
+      const i = y * W + x;
+      let local = 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) local += z[i + dy * W + dx] / 9;
+      const bg =
+        (z[i - 7] +
+          z[i + 7] +
+          z[i - 7 * W] +
+          z[i + 7 * W] +
+          z[i - 7 * W - 7] +
+          z[i - 7 * W + 7] +
+          z[i + 7 * W - 7] +
+          z[i + 7 * W + 7]) /
+        8;
+      heat[i] = (local - bg - 12) * 0.42;
+    }
+  const grid = tileMask(heat, W, H, true);
+  if (!grid || grid.P * grid.Q > n / 6) return;
+  const { mask, P, Q } = grid;
+  // Reject random phase coincidences and ordinary repeating textures.
+  // Prune isolated phase coincidences. Do this once per tile and
+  // wrap at both edges so lettering crossing the origin stays whole.
+  const phase = new Uint8Array(P * Q);
+  for (let y = 0; y < Q; y++) phase.set(mask.subarray(y * W, y * W + P), y * P);
+  const stack = new Uint32Array(P * Q);
+  for (let i = 0; i < phase.length; i++) {
+    if (phase[i] !== 1) continue;
+    let len = 1;
+    phase[i] = 2;
+    stack[0] = i;
+    for (let p = 0; p < len; p++) {
+      const k = stack[p],
+        x = k % P,
+        y = Math.floor(k / P);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const j = ((y + dy + Q) % Q) * P + ((x + dx + P) % P);
+          if (phase[j] === 1) {
+            phase[j] = 2;
+            stack[len++] = j;
+          }
+        }
+    }
+    if (len < 65) for (let k = 0; k < len; k++) phase[stack[k]] = 0;
+  }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if (!phase[(y % Q) * P + (x % P)]) mask[y * W + x] = 0;
+  let strokes = 0,
+    near = 0;
+  for (let y = 3; y < Q - 3; y++)
+    for (let x = 3; x < P - 3; x++) {
+      const i = y * W + x;
+      if (!mask[i]) continue;
+      strokes++;
+      if (mask[i - 3] + mask[i + 3] + mask[i - W * 3] + mask[i + W * 3] >= 2)
+        near++;
+    }
+  if (strokes < 240 || near < strokes * 0.55) return;
+  const delta = restoreGrid(rgba, W, H, mask, P, Q);
+  if (!delta) return;
+  mask.delta = delta;
+  return mask;
+}
+
+function tileMask(z, W, H, neutral = false) {
   const pts = [];
   for (let i = 0; i < z.length; i++) if (z[i] > 3) pts.push(i);
   if (pts.length < 1600 || pts.length > W * H * 0.19) return;
@@ -441,7 +601,7 @@ function tileMask(z, W, H) {
       }
     }
     const noise = Math.max(hist[shift - 14] || 0, hist[shift + 14] || 0);
-    if (best > 0.19 && best > noise * 1.65) return shift;
+    if (best > (neutral ? 0.052 : 0.19) && best > noise * 1.65) return shift;
   }
   const P = period(W, 1),
     Q = period(H, W);
@@ -462,13 +622,22 @@ function tileMask(z, W, H) {
   for (let y = 0; y < Q; y++)
     for (let x = 0; x < P; x++) {
       const j = y * P + x;
-      if (hits[j] < Math.max(2, count[j] * 0.22) || score[j] < count[j] * 0.3)
+      if (
+        hits[j] <
+          (neutral
+            ? Math.max(3, count[j] * 0.3)
+            : Math.max(2, count[j] * 0.22)) ||
+        score[j] < count[j] * 0.3
+      )
         continue;
       for (let a = -2; a <= 2; a++)
         for (let u = -2; u <= 2; u++)
           if (a * a + u * u <= 5) {
             const r = ((y + a + Q) % Q) * P + ((x + u + P) % P);
-            if (score[r] > 0.08 * count[r] || a * a + u * u <= 2)
+            if (
+              score[r] > (neutral ? 0.034 : 0.08) * count[r] ||
+              a * a + u * u <= 2
+            )
               pattern[r] = 1;
           }
     }
@@ -484,7 +653,8 @@ function tileMask(z, W, H) {
         if (z[i] > 3) support++;
       }
     }
-  if (num > W * H * 0.15 || support < pts.length * 0.6) return;
+  if (num > W * H * 0.15 || support < pts.length * (neutral ? 0.036 : 0.6))
+    return;
   return { mask, P, Q };
 }
 
@@ -681,10 +851,15 @@ function lowerType(rgba, heat, W, H, o) {
   )
     return spans >= 9 ? 2 : 1;
   if (
-    n >= 1250 &&
-    spans >= 12 &&
-    neutral > n * 0.56 &&
-    o.r - o.l > 8 * (max - min)
+    (n >= 1250 &&
+      spans >= 12 &&
+      neutral > n * 0.56 &&
+      o.r - o.l > 8 * (max - min)) ||
+    (spans >= 6 &&
+      o.agree >= 1700 &&
+      neutral > n * 0.9 &&
+      o.r - o.l > 6.3 * (max - min) &&
+      o.r - o.l > W * 0.24)
   )
     return 2;
   return 0;
@@ -1397,4 +1572,150 @@ function sealRings(src, W, H, mask, heat, o) {
   for (let i = 0; i < delta.length; i++) delta[i] = -delta[i];
   mask.set(proposed);
   mask.delta = delta;
+}
+
+// A large oblique word can be split into several weak fragments at full
+// resolution. Require agreement across two wider views on the baseline,
+// direction of the ink and estimated transparency before joining them.
+function slantedInk(model, src, W, H, base) {
+  const w = W >> 1,
+    h = H >> 1,
+    n = w * h;
+  function sample(s) {
+    const a = Math.floor(W / s),
+      b = Math.floor(H / s),
+      thumb = new Uint8ClampedArray(a * b * 4);
+    for (let y = 0; y < b; y++)
+      for (let x = 0; x < a; x++)
+        for (let c = 0; c < 3; c++) {
+          let acc = 0;
+          for (let v = 0; v < s; v++)
+            for (let u = 0; u < s; u++)
+              acc += src[4 * ((y * s + v) * W + x * s + u) + c];
+          thumb[4 * (y * a + x) + c] = acc / (s * s);
+        }
+    return { a, b, d: predict(model, thumb, a, b, 4) };
+  }
+  const { a, b, d } = sample(3),
+    size = a * b,
+    pts = [];
+  let positive = 0,
+    negative = 0;
+  for (let i = 0; i < size; i++) {
+    if (d[i] < 2.3) continue;
+    const v = d[i + size] + d[i + 2 * size] + d[i + 3 * size];
+    if (v > 0.15) positive++;
+    else if (v < -0.15) negative++;
+    pts.push(i);
+  }
+  if (
+    pts.length < size * 0.004 ||
+    pts.length > size * 0.075 ||
+    Math.max(positive, negative) < pts.length * 0.69
+  )
+    return;
+  const bright = negative > positive;
+  let x = 0,
+    y = 0,
+    xx = 0,
+    xy = 0,
+    yy = 0;
+  for (const i of pts) {
+    const u = i % a,
+      v = Math.floor(i / a);
+    x += u;
+    y += v;
+    xx += u * u;
+    xy += u * v;
+    yy += v * v;
+  }
+  const count = pts.length;
+  x /= count;
+  y /= count;
+  const variance = xx / count - x * x,
+    slope = (xy / count - x * y) / variance;
+  const band = Math.sqrt(
+    Math.max(0, yy / count - y * y - slope * slope * variance),
+  );
+  if (
+    !Number.isFinite(band) ||
+    variance < (a * 0.064) ** 2 ||
+    band < 3 ||
+    band > Math.sqrt(variance) * 0.36 ||
+    Math.abs(slope) < 0.13 ||
+    Math.abs(slope) > 0.82 ||
+    y < b * 0.19 ||
+    y > b * 0.8
+  )
+    return;
+  const other = sample(4),
+    view = new Float32Array(4 * n).fill(-14),
+    mask = new Uint8Array(W * H);
+  let shared = 0,
+    agreed = 0;
+  for (let j = 1; j < h - 1; j++)
+    for (let i = 1; i < w - 1; i++) {
+      if (
+        Math.abs((j * 2) / 3 - y - slope * ((i * 2) / 3 - x)) >
+        band * 2.45 + 2
+      )
+        continue;
+      const p = Math.floor((2 * j) / 3) * a + Math.floor((2 * i) / 3),
+        q = (j >> 1) * other.a + (i >> 1),
+        v = d[p],
+        t = other.d[q],
+        k = j * w + i;
+      if (!Number.isFinite(v + t)) continue;
+      view[k] = 0.64 * v + 0.36 * t;
+      for (let c = 1; c < 4; c++) view[k + n * c] = d[p + size * c];
+      if (v > 1 && t > 0) {
+        shared++;
+        if (base[2 * j * W + 2 * i]) agreed++;
+      }
+      if (view[k] < -1.3 || Math.max(t, v) < -0.4) continue;
+      for (let dy = -2; dy < 4; dy++)
+        for (let dx = -2; dx < 4; dx++) mask[(j * 2 + dy) * W + i * 2 + dx] = 1;
+    }
+  if (shared < count * 0.85 || agreed < shared * 0.24) return;
+  const pixels = bright ? Uint8ClampedArray.from(src, (c) => 255 - c) : src;
+  const delta = liftDark(pixels, W, H, mask, view, bright);
+  if (!delta) return;
+  if (bright) for (let i = 0; i < delta.length; i++) delta[i] = -delta[i];
+  mask.delta = delta;
+  return mask;
+}
+
+// A non-periodic repeat or a complete selection needs no second inference.
+function hasRepeatGaps(base, W, H) {
+  const phase = tileMask(
+    Float32Array.from(base, (x) => (x ? 7 : -9)),
+    W,
+    H,
+  );
+  if (!phase) return false;
+  const { P, Q } = phase;
+  let hits = 0,
+    holes = 0;
+  for (let i = W * 3; i < base.length - W * 3; i++) {
+    if (!base[i]) continue;
+    for (const d of [-P, P, -Q * W, Q * W]) {
+      const j = i + d;
+      if (
+        j < W * 3 ||
+        j >= base.length - W * 3 ||
+        Math.abs((j % W) - (i % W)) > P
+      )
+        continue;
+      hits++;
+      if (
+        !base[j] &&
+        !base[j - 3] &&
+        !base[j + 3] &&
+        !base[j - 3 * W] &&
+        !base[j + 3 * W]
+      )
+        holes++;
+    }
+  }
+  return holes > hits * 0.002;
 }
