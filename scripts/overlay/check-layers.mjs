@@ -200,3 +200,27 @@ try {
 } finally {
   worker.predict = infer;
 }
+
+// Only a compatible caller gets timing events. A network failure must keep
+// the first-pass selection and a successful download may improve it.
+const wideBytes = await asset("diagonal-v1.wasm");
+for (const reportLoading of [false, true]) {
+  for (const available of [false, true]) {
+    const events = [];
+    let budget, cleared = false;
+    worker.self.postMessage = message => events.push(message);
+    worker.predict = () => new Float32Array(n);
+    worker.select = () => Object.assign(new Uint8Array(n), { slanted: true, 0: 1 });
+    worker.slantedInk = () => Object.assign(new Uint8Array(n), { 1: 1 });
+    worker.AbortController = AbortController;
+    worker.setTimeout = (_, ms) => { budget = ms; };
+    worker.clearTimeout = () => { cleared = true; };
+    worker.fetch = async () => ({ ok: available, arrayBuffer: async () => wideBytes });
+    await worker.self.onmessage({ data: { base, bytes, rgba, W, H, reportLoading } });
+    const result = events.pop();
+    assert.deepEqual(events, reportLoading ? ["ready", "loading", "ready"] : ["ready"]);
+    assert.equal(budget, reportLoading ? 14000 : 2600);
+    assert.equal(cleared, true);
+    assert.equal(result.extended[available ? 1 : 0], 1);
+  }
+}

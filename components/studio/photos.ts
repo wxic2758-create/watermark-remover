@@ -1005,14 +1005,14 @@ export async function reviewLayers(
       signal.addEventListener("abort", stop, { once: true });
       worker.onerror = stop;
       worker.onmessage = ({ data }) => {
-        if (data === "ready") {
+        if (data === "ready" || data === "loading") {
           clearTimeout(timer);
-          timer = setTimeout(stop, 6500);
+          timer = setTimeout(stop, data === "loading" ? captionLoadMs : 6500);
         } else finish(data);
       };
       loadLayerWeights()
         .then((bytes) => {
-          if (!done) worker.postMessage({ rgba, W, H, base, bytes, native: scale === 1, repeat }, [rgba.buffer, base.buffer]);
+          if (!done) worker.postMessage({ rgba, W, H, base, bytes, native: scale === 1, repeat, reportLoading: true }, [rgba.buffer, base.buffer]);
         })
         .catch(stop);
     });

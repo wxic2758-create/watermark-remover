@@ -1,6 +1,6 @@
 "use strict";
 self.onmessage = async ({
-  data: { rgba, W, H, base, bytes, native = true, repeat = false },
+  data: { rgba, W, H, base, bytes, native = true, repeat = false, reportLoading = false },
 }) => {
   try {
     if (
@@ -42,17 +42,22 @@ self.onmessage = async ({
       // discard the first pass or hold up painting the selection.
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 2600);
+        // Keep the network budget separate from inference. Older editor
+        // bundles only understand ready and the final result.
+        if (reportLoading) self.postMessage("loading");
+        const timer = setTimeout(() => controller.abort(), reportLoading ? 14000 : 2600);
         let bytes;
         try {
           const r = await fetch("/diagonal-v1.wasm", {
             credentials: "omit",
+            cache: "force-cache",
             signal: controller.signal,
           });
           if (!r.ok) throw Error();
           bytes = await r.arrayBuffer();
         } finally {
           clearTimeout(timer);
+          if (reportLoading) self.postMessage("ready");
         }
         const {
           instance: { exports: wide },
