@@ -7,3 +7,6 @@ To retrain from repository root, set OUT to a scratch directory, set OVERLAY_BAC
     wasm-ld --no-entry --export=input --export=infer --strip-all "$OUT/m.o" -o public/overlay-v1.wasm
 
 Training is stochastic. Recheck unknown backgrounds, textures, prices and normal text after each training run. This predicts strokes, not authorization or brand identity. Never auto-erase these suggestions. Unsupported SIMD or worker failures must leave manual repair and the independent text detector available.
+
+## Low-light fallback
+Run shadow.py with the same backgrounds and compiler steps in a separate OUT directory, targeting public/shadow-v1.wasm. This model learns dark, translucent synthetic strokes over grain and compressed shadows. The deployed checkpoint is from approximately 23.5k steps (weights are saved every 500 steps). Validate intermediate checkpoints as well as the last one. The worker downloads this model only for images with substantial shadows and no standalone prediction. It combines original and mirrored exposure-amplified views. Check the resulting selection and exported PNG against low-key originals with and without text, including headsets, shoreline silhouettes and isolated hardware. An unavailable secondary model must not discard primary suggestions.

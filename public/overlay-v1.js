@@ -13,6 +13,9 @@ self.onmessage = async ({ data: { rgba, w, h } }) => {
     const marks = regions(heat, w, h, rgba);
     if (marks.filter((m) => !m.repeatOnly).length < 3)
       for (const mark of marks) completeColor(mark, rgba, w, h);
+    for (const m of marks) refine(m, rgba, w, h);
+    if (marks.every((m) => m.repeatOnly))
+      marks.push(...(await shadows(rgba, w, h).catch(() => [])));
     self.postMessage(marks);
   } catch {
     self.postMessage([]);
@@ -673,4 +676,179 @@ function darkLine(m, w, h, rgba) {
       if (mask[y * W + x] && T + y >= top - 3 && T + y <= bottom + 3)
         ext[y * a + x + L - x0] = 1;
   Object.assign(m, { darkBand: true, left: x0, width: a, mask: ext });
+}
+// Only run a second local pass when the main detector found no standalone
+// mark. Keep original luminance for the darkness check after amplification.
+async function shadows(rgba, w, h) {
+  let count = 0;
+  for (let i = 0; i < rgba.length; i += 4)
+    if (Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) < 74) count++;
+  if (count < w * h * 0.1) return [];
+  const response = await fetch("/shadow-v1.wasm", { credentials: "omit" });
+  if (!response.ok) return [];
+  const {
+    instance: { exports: model },
+  } = await WebAssembly.instantiate(await response.arrayBuffer());
+  const a = new Uint8ClampedArray(
+    model.memory.buffer,
+    model.input(),
+    rgba.length,
+  );
+  for (let i = 0; i < a.length; i++)
+    a[i] = i % 4 === 3 ? rgba[i] : (rgba[i] - 16) * 8 + 100;
+  const infer = () => {
+    const ptr = model.infer(w, h);
+    if (!ptr) throw Error();
+    return new Float32Array(model.memory.buffer, ptr, w * h);
+  };
+  const z = infer().slice();
+  const input = new Uint32Array(model.memory.buffer, model.input(), w * h);
+  for (let y = 0; y < h; y++) input.subarray(y * w, (y + 1) * w).reverse();
+  const f = infer();
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x,
+        v = f[y * w + w - 1 - x];
+      z[p] = 0.75 * Math.max(v, z[p]) + 0.25 * Math.min(v, z[p]);
+    }
+  return shadowLine(z, w, h, rgba);
+}
+
+// Suppress low-confidence wedges on dark foregrounds (e.g. a shoreline).
+function refine(m, rgba, w, h) {
+  if (m.repeatOnly || m.darkBand) return;
+  const { width: W, height: H, left: L, top: T, mask } = m;
+  const l = new Uint8Array(W * H),
+    ink = new Uint32Array(256),
+    bg = new Uint32Array(256);
+  let n = 0,
+    left = 0,
+    sum = 0;
+  for (let i = 0; i < l.length; i++) {
+    const j = ((T + Math.floor(i / W)) * w + L + (i % W)) * 4;
+    l[i] = Math.min(rgba[j], rgba[j + 1], rgba[j + 2]);
+    if (mask[i]) {
+      ink[l[i]]++;
+      n++;
+      if (i % W < W / 2) left++;
+      sum += rgba[j] + rgba[j + 1] + rgba[j + 2];
+    } else bg[l[i]]++;
+  }
+  if (!n || n === l.length) return;
+  if (
+    m.score < 490 &&
+    T > h * 0.7 &&
+    W > 2 * H &&
+    sum < 3 * 95 * n &&
+    Math.min(left, n - left) < n * 0.34
+  ) {
+    m.repeatOnly = true;
+    return;
+  }
+  // For a bright neutral stamp on a dark field, keep a one-pixel
+  // anti-alias margin but exclude unrelated dark texture.
+  function percentile(hist, count) {
+    let target = Math.floor(count * 0.85);
+    for (let i = 0; i < hist.length; i++) if ((target -= hist[i]) < 0) return i;
+    return 255;
+  }
+  const peak = percentile(ink, n);
+  if (peak < 115 || peak > 205 || peak - percentile(bg, l.length - n) < 72)
+    return;
+  const copy = mask.slice();
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i] || l[i] >= peak * 0.54) continue;
+    let near = false;
+    for (let y = -1; y <= 1; y++)
+      for (let x = -1; x <= 1; x++) {
+        if ((i % W) + x < 0 || (i % W) + x >= W) continue;
+        const j = i + x + y * W;
+        if (copy[j] && l[j] >= peak * 0.65) near = true;
+      }
+    if (!near) mask[i] = 0;
+  }
+}
+// Look for a long band of aligned strokes. Round hardware and isolated
+// fragments in dark photos can also have strong responses.
+function shadowLine(heat, w, h, rgba) {
+  const seen = new Uint8Array(w * h),
+    q = new Int32Array(w * h),
+    out = [];
+  for (let i = 0; i < heat.length; i++) {
+    if (heat[i] < 2.6 || seen[i]) continue;
+    let l = w,
+      r = 0,
+      t = h,
+      b = 0,
+      n = 1,
+      strong = 0,
+      dark = 0;
+    seen[i] = 1;
+    q[0] = i;
+    for (let a = 0; a < n; a++) {
+      const p = q[a],
+        x = p % w,
+        y = Math.floor(p / w);
+      l = Math.min(l, x);
+      r = Math.max(r, x);
+      t = Math.min(t, y);
+      b = Math.max(b, y);
+      if (heat[p] > 2.6) strong++;
+      if (Math.max(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]) < 74) dark++;
+      for (let v = Math.max(y - 2, 0); v <= Math.min(y + 2, h - 1); v++)
+        for (let u = Math.max(x - 14, 0); u <= Math.min(x + 14, w - 1); u++) {
+          const k = v * w + u;
+          if (!seen[k] && heat[k] > 0.6) {
+            seen[k] = 1;
+            q[n++] = k;
+          }
+        }
+    }
+    const dx = r - l + 1,
+      dy = b - t + 1;
+    if (
+      ((l < w * 0.04 || r >= w * 0.96) && strong < 520) ||
+      strong < 345 ||
+      dx < 92 ||
+      dx < dy * 3.6 ||
+      dy < 9 ||
+      dy > h * 0.19 ||
+      dark < n * 0.74 ||
+      t > h * 0.78 ||
+      n < dx * dy * 0.13
+    )
+      continue;
+    const left = Math.max(0, l - 15),
+      top = Math.max(0, t - 5);
+    const width = Math.min(w, r + 16) - left,
+      height = Math.min(h, b + 6) - top;
+    const mask = new Uint8Array(width * height);
+    const initial = n;
+    for (let a = 0; a < n; a++) {
+      const p = q[a],
+        x = p % w,
+        y = Math.floor(p / w);
+      for (
+        let v = Math.max(y - 2, top);
+        v <= Math.min(y + 2, top + height - 1);
+        v++
+      )
+        for (
+          let u = Math.max(x - 3, left);
+          u <= Math.min(x + 3, left + width - 1);
+          u++
+        ) {
+          const k = v * w + u;
+          if (!seen[k] && heat[k] > -1.65) {
+            seen[k] = 1;
+            q[n++] = k;
+          }
+          if (Math.abs(x - u) <= 1 && Math.abs(y - v) <= 1)
+            mask[(v - top) * width + u - left] = 1;
+        }
+    }
+    if (n < initial * 3)
+      out.push({ left, top, width, height, mask, shadow: true, score: strong });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 1);
 }

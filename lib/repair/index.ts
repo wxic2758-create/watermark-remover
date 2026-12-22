@@ -4,7 +4,7 @@ import { cropMask, fill, findRegions, type Region } from "./inpaint";
 export { decode, MAX_BYTES, MAX_EDGE, MAX_PIXELS } from "./input";
 export { archive, encode, fileName, type Format } from "./output";
 
-type Options = { darkBand?: boolean; guided?: boolean; signal?: AbortSignal; onProgress?: (ratio: number) => void };
+type Options = { shadow?: boolean; darkBand?: boolean; guided?: boolean; signal?: AbortSignal; onProgress?: (ratio: number) => void };
 
 function check(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("AbortError", "AbortError");
@@ -78,6 +78,28 @@ async function readSelection(canvas: HTMLCanvasElement, signal?: AbortSignal) {
     }
   }
   return mask;
+}
+
+// A faint mark should not replace dark texture with an unrelated patch.
+// Smooth the bounded correction field, leaving source detail and alpha intact.
+function preserveShadows(src: Uint8ClampedArray, pixels: Uint8ClampedArray, mask: Uint8Array, w: number) {
+  const delta = new Int8Array(src.length);
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i] || src[4*i+3] !== 255) continue;
+    for (let j = i*4; j < i*4+3; j++) delta[j] = Math.max(-15, Math.min(15, pixels[j] - src[j]));
+  }
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i] || src[4*i+3] !== 255) continue;
+    const x = i % w, row = i - x;
+    for (let j = 0; j < 3; j++) {
+      let sum = 0;
+      for (let y = Math.max(0, row-2*w); y <= row+2*w && y < mask.length; y += w) {
+        for (let u = Math.max(0, x-2); u <= Math.min(w-1, x+2); u++) sum += delta[(y+u)*4+j];
+      }
+      const k = i*4+j;
+      pixels[k] = src[k] + 0.85*sum/25 + 0.15*delta[k];
+    }
+  }
 }
 
 // Write only selected scanline runs. Unselected semi-transparent pixels must
@@ -170,6 +192,10 @@ export async function repair(src: HTMLCanvasElement, mask: HTMLCanvasElement, op
         await yieldTask();
       }
       check(signal);
+      if (options.shadow && options.guided && box.width * box.height <= 3000000 && box.count <= 160000) {
+        const local = read();
+        preserveShadows(local.data, pixels, local.mask, box.width);
+      }
       writeSelection(ctx, pixels, selection, width, box);
       completed += box.count;
       report(0);
