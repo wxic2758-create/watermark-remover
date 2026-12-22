@@ -222,7 +222,10 @@ async function suite(browser, engine) {
       .first()
       .waitFor();
     await page.locator("#photo").setInputFiles(Array(13).fill(file));
-    await page.getByText("Open up to 12 photos at a time.").waitFor();
+    await page.getByText("13 photos selected · 2 free batches · 1 waiting").waitFor();
+    await btn(page, "Open next free batch").click();
+    await page.getByText("13 photos selected · 2 free batches", { exact: true }).waitFor();
+    await page.reload();
     await page.locator("#photo").setInputFiles([file, file]);
     await page.locator("[data-paint]").waitFor();
     await draw(page, [0.1, 0.1], [0.16, 0.1]);

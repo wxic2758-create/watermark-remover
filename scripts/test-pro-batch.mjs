@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { unzipSync } from "fflate";
+import sharp from "sharp";
+import { launch } from "./browser.mjs";
+import { serve } from "./local-site.mjs";
+import { events } from "../backend/conversion.mjs";
+
+const live = process.env.PRO_LIVE === "1";
+const isolated = process.env.PRO_ISOLATED === "1";
+const screenshotDir = process.env.PRO_EVIDENCE;
+if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
+const local = live ? null : await serve();
+const origin = isolated ? local.baseURL : "https://watermarkremovernow.com";
+const clean = await sharp({
+  create: { width: 320, height: 240, channels: 3, background: "#1760a1" },
+}).png().toBuffer();
+const date = Buffer.from('<svg width="320" height="240"><text x="211" y="218" fill="white" font-size="15" font-family="monospace">08.16.2024</text></svg>');
+const marked = await sharp(clean).composite([{ input: date }]).png().toBuffer();
+const logo = await sharp({
+  create: { width: 40, height: 25, channels: 4, background: "#fc3188" },
+}).png().toBuffer();
+const files = (n) => Array.from({ length: n }, (_, i) => ({
+  name: `synthetic-private-${i}.png`, mimeType: "image/png", buffer: marked,
+}));
+const bad = { name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not a PNG") };
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+const capture = async (p, label) => {
+  if (screenshotDir) await p.screenshot({ path: `${screenshotDir}/${label}.png` });
+};
+const mask = JSON.stringify([{ kind: "rect", size: 0.01, points: [[0.64, 0.83], [0.97, 0.94]] }]);
+
+const db = new DatabaseSync(":memory:");
+db.exec(await readFile("migrations/0002_conversion.sql", "utf8"));
+const DB = {
+  prepare(query) {
+    const stmt = db.prepare(query);
+    return { bind(...values) { this.values = values; return this; }, async run() { return { meta: stmt.run(...this.values) }; } };
+  },
+  async batch(statements) {
+    for (const statement of statements) await statement.run();
+  },
+};
+const env = { DB, SHIPSITE_ENVIRONMENT: "production", NEXT_PUBLIC_SITE_URL: origin };
+let ip = 0;
+async function context(browser, config) {
+  const ctx = await browser.newContext({ ...config, acceptDownloads: true, reducedMotion: "reduce" });
+  const instance = ++ip;
+  const requests = [];
+  const errors = [];
+  await ctx.route("**/*", async (r) => {
+    const request = r.request();
+    const url = new URL(request.url());
+    if (url.protocol === "blob:") return r.continue();
+    if (url.origin !== origin) return r.abort();
+    if (request.method() !== "GET" && request.method() !== "HEAD") {
+      assert.equal(url.pathname, "/api/_site/events");
+      const data = request.postDataJSON();
+      assert.equal(data.props.probe, 1);
+      assert.doesNotMatch(JSON.stringify(data), /synthetic-private|broken\.png|base64|data:image|checkout/);
+      requests.push(data);
+      if (!live) {
+        const sanitizedRequest = new Request(request.url(), {
+          method: "POST", headers: { origin, "Content-Type": "application/json", "cf-connecting-ip": `local-${instance}` },
+          body: JSON.stringify(data),
+        });
+        const retry = data.name === "pro_offer_seen" ? sanitizedRequest.clone() : null;
+        const response = await events(sanitizedRequest, env);
+        assert.equal(response.status, 201);
+        if (retry) assert.equal((await events(retry, env)).status, 201);
+        return r.fulfill({ status: response.status, contentType: "application/json", body: await response.text() });
+      }
+    }
+    if (live || isolated) return r.continue();
+    const response = await r.fetch({ url: local.baseURL + url.pathname + url.search });
+    return r.fulfill({ response });
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(16000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  const start = async (path = "/remove-date-stamp/", extra = "") => {
+    await page.goto(origin + path + "?qa_probe=1" + extra, { waitUntil: "domcontentloaded" });
+  };
+  return { ctx, page, requests, errors, start };
+}
+
+async function download(p, name) {
+  const done = p.waitForEvent("download");
+  await button(p, name).click();
+  return readFile(await (await done).path());
+}
+async function dimensions(image) {
+  const { width, height } = await sharp(image).metadata();
+  assert.deepEqual([width, height], [320, 240]);
+}
+async function freeFlow(browser, config, tag, extra) {
+  const { ctx, page: p, requests, errors, start } = await context(browser, config);
+  try {
+    await start();
+    await p.locator("#photo").setInputFiles(files(13));
+    await p.getByText("13 photos selected · 2 free batches · 1 waiting", { exact: true }).waitFor();
+    await button(p, "Remove").waitFor();
+    await capture(p, tag + "-queue");
+    await button(p, "Apply to batch").click();
+    await button(p, "Repair 12 photos").click();
+    const zip = unzipSync(await download(p, "Download ZIP (12)"));
+    assert.equal(Object.keys(zip).length, 12);
+    await Promise.all(Object.values(zip).map(dimensions));
+    await button(p, "Open next free batch").click();
+    await p.getByRole("dialog", { name: "Pro · Coming soon" }).waitFor();
+    await p.getByText("$4.99 for 7 days", { exact: true }).scrollIntoViewIfNeeded();
+    await capture(p, tag + "-offer");
+    await button(p, "Continue free").click();
+    await button(p, "Preview replacement logo").click();
+    await p.getByRole("checkbox").check();
+    await p.locator('dialog input[type="file"]').setInputFiles({ name: "mylogo.png", mimeType: "image/png", buffer: logo });
+    await p.getByAltText("New logo").waitFor();
+    await p.getByRole("slider", { name: /Opacity/ }).fill("60");
+    await capture(p, tag + "-logo");
+    await button(p, "Remove new logo").click();
+    assert.equal(await p.getByAltText("New logo").count(), 0);
+    await button(p, "Interested in replacing logos in a batch?").click();
+    await button(p, "I’m interested at $4.99").click();
+    await button(p, "Close").click();
+    await dimensions(await download(p, "Download"));
+    await start("/pricing/");
+    await p.getByText("$4.99 for 7 days", { exact: true }).scrollIntoViewIfNeeded();
+    await button(p, "I’m interested at $4.99").click();
+    await capture(p, tag + "-pricing");
+    await start();
+    await p.locator("#photo").setInputFiles([files(1)[0]]);
+    await button(p, "Preview replacement logo").waitFor();
+    if (extra) {
+      await start("/", "#demo=van");
+      await p.locator("[data-repair]").waitFor();
+      assert.ok(requests.some((event) => event.name === "selection_size" && event.props.audience === "sample"));
+      for (const n of [1, 12, 80, 100, 101]) {
+        await start();
+        await p.locator("#photo").setInputFiles(files(n));
+        if (n > 12) {
+          for (let left = n - 12; left > 0; left -= 12) {
+            await p.getByText(`${n} photos selected · ${Math.ceil(n / 12)} free batches · ${left} waiting`, { exact: true }).waitFor();
+            await button(p, "Open next free batch").click();
+            const offer = p.getByRole("dialog", { name: "Pro · Coming soon" });
+            if (await offer.isVisible()) await button(p, "Continue free").click();
+          }
+          await p.getByText(`${n} photos selected · ${Math.ceil(n / 12)} free batches`, { exact: true }).waitFor();
+        } else await p.locator("[data-repair]").waitFor();
+      }
+      await start("/privacy/");
+      await button(p, "Turn off session replay").click();
+      const before = requests.filter((e) => e.name === "selection_size").length;
+      await start();
+      await p.locator("#photo").setInputFiles(files(1));
+      await button(p, "Preview replacement logo").waitFor();
+      assert.equal(requests.filter((e) => e.name === "selection_size").length, before);
+    }
+    const names = requests.map(({ name }) => name);
+    for (const event of ["selection_size", "free_second_batch", "repeat_editor", "logo_preview", "pro_offer_seen", "pro_interest", "pro_continue_free", "study_export"])
+      assert.ok(names.includes(event), `${tag}: ${event}`);
+    assert.equal(requests.filter((e) => e.name === "pro_offer_seen" && e.props.source === "second_batch").length, 1);
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ tag, zipImages: Object.keys(zip).length, requests: requests.length, errors }));
+  } finally { await ctx.close(); }
+}
+
+async function advancedFlow(browser, config, tag, count) {
+  const { ctx, page: p, requests, errors, start } = await context(browser, config);
+  let folder;
+  try {
+    await ctx.addInitScript((selection) => localStorage.setItem("wmrn.selection.v1", selection), mask);
+    await start("/", "&advanced_batch=1");
+    const enter = async () => {
+      await button(p, "Open local batch test").click();
+      await p.getByRole("checkbox", { name: /permission/ }).check();
+    };
+    await enter();
+    await p.getByRole("dialog").getByLabel("Choose photos", { exact: true }).setInputFiles(files(101));
+    await p.getByRole("status").filter({ hasText: "Choose at most 100" }).waitFor();
+    const input = files(count);
+    input[0] = bad;
+    if (tag === "desktop") {
+      folder = await mkdtemp(join(tmpdir(), "wmrn-test-"));
+      await Promise.all(input.map(({ name, buffer }) => writeFile(join(folder, name), buffer)));
+      await writeFile(join(folder, "ignored.txt"), "folder picker should skip this");
+      await p.getByLabel("Choose a folder", { exact: true }).setInputFiles(folder);
+    } else await p.getByRole("dialog").getByLabel("Choose photos", { exact: true }).setInputFiles(input);
+    await button(p, `Start with ${count} photos`).click();
+    await p.getByText("Local files saved.", { exact: true }).waitFor();
+    await p.getByLabel("Name a template").fill("Bottom right");
+    await button(p, "Keep editor selection as template").click();
+    await p.getByLabel("Selection template").selectOption("");
+    await p.getByLabel("Name a template").fill("Second template");
+    await button(p, "Keep editor selection as template").click();
+    const prepare = p.getByRole("button", { name: /^Process next / });
+    await p.route("**/repair.worker.mjs", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      await route.continue();
+    }, { times: 1 });
+    await prepare.click();
+    await button(p, "Pause").click();
+    await p.getByText("Paused. Completed photos are saved here.", { exact: true }).waitFor();
+    await p.reload();
+    await enter();
+    await prepare.click();
+    await p.getByText("Group checkpoint saved.", { exact: true }).waitFor();
+    for (let i = 0; i < Math.ceil(count / 3) && await prepare.isVisible(); i++) {
+      await prepare.click();
+      await p.getByText("Group checkpoint saved.", { exact: true }).waitFor();
+    }
+    await p.getByLabel("Show photos").selectOption("review");
+    const broken = p.getByRole("button", { name: /^\d+\. broken\.png/ });
+    const brokenIndex = Number((await broken.textContent()).split(".")[0]);
+    await broken.click();
+    await button(p, `Retry photo ${brokenIndex}`).click();
+    await p.getByText("Group checkpoint saved.", { exact: true }).waitFor();
+    await p.getByLabel("Replace failed input").setInputFiles(files(1)[0]);
+    await p.getByLabel("Show photos").selectOption("all");
+    await prepare.click();
+    await p.getByText("Group checkpoint saved.", { exact: true }).waitFor();
+    await p.getByText(new RegExp(`${count} photos · 0 waiting · ${count} to check`)).waitFor();
+    for (let i = 1; i <= Math.min(3, count); i++) {
+      await p.getByRole("button", { name: new RegExp(`^${i}\\. `) }).click();
+      await button(p, "Approve repair").click();
+    }
+    const logoPicker = p.getByLabel("Choose a logo image");
+    await p.waitForSelector(".advanced-batch fieldset:enabled input[type=file]:enabled");
+    await logoPicker.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: logo });
+    await p.getByAltText("New logo").waitFor();
+    await p.getByRole("checkbox", { name: /I checked/ }).check();
+    await p.getByRole("button", { name: /^Add logo to next/ }).click();
+    const zip = unzipSync(await download(p, "Group 1 logo ZIP"));
+    assert.equal(Object.keys(zip).length, 3);
+    await Promise.all(Object.values(zip).map(dimensions));
+    const { data } = await sharp(Object.values(zip)[0]).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const offset = (219 * 320 + 286) * 3;
+    assert.deepEqual([...data.subarray(offset, offset + 3)], [252, 49, 136]);
+    await capture(p, tag + "-local-advanced");
+    await button(p, "Undo replacement logos").click();
+    await button(p, "Group 1 logo ZIP").waitFor({ state: "hidden" });
+    assert.equal(requests.length, 0);
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ tag, processed: count, logoZipImages: Object.keys(zip).length, errors }));
+  } catch (error) {
+    await capture(p, tag + "-advanced-error");
+    console.error((await p.getByRole("dialog").innerText().catch(() => "")).slice(0, 2400));
+    throw error;
+  } finally {
+    await ctx.close();
+    if (folder) await rm(folder, { recursive: true });
+  }
+}
+
+const targets = [
+  ["chromium", "desktop", { viewport: { width: 1440, height: 900 } }],
+  ["webkit", "iphone", { isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 402, height: 874 } }],
+  ["webkit", "iphone-toolbar", { isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 402, height: 681 } }],
+  ["webkit", "iphone-max", { isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 440, height: 956 } }],
+  ["webkit", "iphone-max-toolbar", { isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 440, height: 763 } }],
+  ["chromium", "android", { isMobile: true, hasTouch: true, deviceScaleFactor: 2.625, viewport: { width: 412, height: 915 } }],
+  ["chromium", "android-toolbar", { isMobile: true, hasTouch: true, deviceScaleFactor: 2.625, viewport: { width: 412, height: 795 } }],
+  ["chromium", "android-large", { isMobile: true, hasTouch: true, deviceScaleFactor: 2.625, viewport: { width: 448, height: 998 } }],
+  ["chromium", "android-large-toolbar", { isMobile: true, hasTouch: true, deviceScaleFactor: 2.625, viewport: { width: 448, height: 878 } }],
+];
+try {
+  const chosen = process.env.PRO_TARGETS?.split(",") || (isolated ? ["desktop", "iphone-toolbar", "android-toolbar"] : targets.map(([, tag]) => tag));
+  for (const [engine, tag, config] of targets.filter(([, tag]) => chosen.includes(tag))) {
+    const browser = await launch(engine);
+    try {
+      if (isolated) await advancedFlow(browser, config, tag, tag === "desktop" ? 100 : 80);
+      else await freeFlow(browser, config, tag, !live && tag === "desktop");
+    } finally { await browser.close(); }
+  }
+  if (!isolated && !live) {
+    const repeated = db.prepare("SELECT name, json_extract(props, '$.source') AS source, COUNT(*) AS n FROM shipsite_events WHERE name='pro_offer_seen' GROUP BY 1,2").all();
+    assert.ok(repeated.every((row) => row.n === chosen.length), JSON.stringify(repeated));
+    db.prepare("INSERT INTO shipsite_events VALUES(?,?,?,?,?,'',?)")
+      .run("old-probe", "export", "/", "{}", "2026-12-21T06:46:00Z", "prj_3f73311c-626");
+    const rows = db.prepare(await readFile("ops/pro-intent.sql", "utf8")).all();
+    assert.ok(rows.some((row) => row.name === "pro_continue_free" && row.audience === "internal"));
+    assert.equal(rows.filter((row) => row.audience !== "internal").length, 0);
+    console.log(JSON.stringify({ rollup: rows }));
+  }
+} finally {
+  db.close();
+  local?.server.close();
+}

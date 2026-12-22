@@ -1,0 +1,40 @@
+.logo-modal {
+  width: min(42rem, calc(100% - 1.5rem));
+}
+.logo-permission, .logo-picker {
+  display: block;
+  margin-block: 0.8rem;
+}
+.logo-picker input {
+  display: block;
+  max-width: 100%;
+  margin-top: 0.35rem;
+}
+.logo-scene {
+  position: relative;
+  margin: 0.8rem auto;
+  background: var(--line, #e3e7eb);
+}
+.logo-scene img:first-child {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.logo-scene img:nth-child(2) {
+  position: absolute;
+  object-fit: fill;
+}
+.logo-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin-block: 0.8rem;
+}
+.logo-controls span {
+  float: right;
+}
+.logo-controls input {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+}

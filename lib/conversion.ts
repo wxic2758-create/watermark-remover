@@ -1,6 +1,44 @@
 let viewed = false;
-type Step = 'file_selected'|'page_view'|'task_start'|'task_complete'|'task_error'|'share'|'download'|'export';
+type Step = 'file_selected'|'page_view'|'task_start'|'task_complete'|'task_error'|'share'|'download'|'export'|StudyStep;
 type Props = Record<string,string | boolean | number>;
+type StudyStep = 'selection_size'|'free_second_batch'|'repeat_editor'|'logo_preview'|'pro_offer_seen'|'pro_interest'|'pro_continue_free'|'study_export';
+export type Audience = 'file' | 'sample' | 'pricing';
+export type OfferSource = 'second_batch' | 'batch_logo' | 'pricing';
+
+export function studyAllowed() {
+  try {
+    return location.origin === 'https://watermarkremovernow.com' &&
+      ![navigator.doNotTrack, (window as Window & {doNotTrack?: string}).doNotTrack].some(v => v === '1' || v === 'yes') &&
+      !(navigator as Navigator & {globalPrivacyControl?: boolean}).globalPrivacyControl &&
+      localStorage.getItem('wmrn.replay.v2') !== 'deny';
+  } catch {
+    return false;
+  }
+}
+
+export function study(name: StudyStep, audience: Audience, fields: Props = {}) {
+  if (!studyAllowed()) return;
+  try {
+    conversion(name, { ...fields, audience, event_key: crypto.randomUUID() });
+  } catch { /* Metrics cannot interrupt the tool. */ }
+}
+
+export function sizeBand(n: number) {
+  return n === 1 ? '1' : n <= 12 ? '2-12' : n <= 24 ? '13-24' : n <= 79 ? '25-79' :
+    n === 80 ? '80' : n <= 99 ? '81-99' : n === 100 ? '100' : '101+';
+}
+
+let markedVisit = false;
+export function rememberEditorUse() {
+  if (markedVisit || !studyAllowed()) return;
+  markedVisit = true;
+  try {
+    const key = 'wmrn.editor-used';
+    const previous = Number(localStorage.getItem(key));
+    if (previous && Date.now() - previous < 90 * 86400000) study('repeat_editor', 'file');
+    localStorage.setItem(key, String(Math.floor(Date.now() / 86400000) * 86400000));
+  } catch { /* No visit marker if browser storage is unavailable. */ }
+}
 export function conversion(name:Step, fields:Props = {}) {
   if (typeof window === 'undefined' || location.origin !== 'https://watermarkremovernow.com' ||
       ['yes','1'].includes(navigator.doNotTrack || '') || (navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl) return;

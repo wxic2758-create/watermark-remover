@@ -13,7 +13,10 @@ const options = {
   format: "esm",
   target: "es2020",
   minify: true,
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    "process.env.NEXT_PUBLIC_BATCH_TEST": JSON.stringify(process.env.NEXT_PUBLIC_BATCH_TEST === "1" ? "1" : ""),
+  },
   write: false,
 };
 const { outputFiles, metafile } = await build({
@@ -27,7 +30,7 @@ const { outputFiles, metafile } = await build({
       name: "editor-styles",
       setup(builder) {
         // Install the editor's CSS with the lazy workbench, before it mounts.
-        builder.onLoad({ filter: /editor\.css$/ }, async ({ path }) => {
+        builder.onLoad({ filter: /(editor|logo-preview|local-batch)\.css$/ }, async ({ path }) => {
           const css = transform({
             filename: path,
             code: await readFile(path),

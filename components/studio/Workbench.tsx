@@ -1,7 +1,7 @@
 "use client";
-import { conversion } from '../../lib/conversion';
+import { conversion, sizeBand, study } from '../../lib/conversion';
 import "@/app/editor.css";
-import { useState, useEffect, useRef, type RefObject } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,6 +42,7 @@ import { ShareDialog, saveBlob } from "./Share";
 import {
   readSelection,
   selectionKey,
+  limit,
   cleanEdges,
   runShot,
   exportFile,
@@ -50,7 +51,6 @@ import {
   openView,
   decodeOutput,
   clamp,
-  limit,
   refineSelection,
   suggestText,
   scanSelections,
@@ -64,17 +64,22 @@ import {
 } from "./photos";
 import { track } from "./events";
 
+const LogoPreview = lazy(() => import("./LogoPreview"));
+const ProOffer = lazy(() => import("./ProOffer"));
+
 type Props = {
   photos: Shot[];
   active: number;
   update: (shots: Shot[], i: number) => void;
   choose: () => void;
+  queue?: ReactNode;
+  nextBatch?: () => void;
   busy: boolean;
   error: string;
   say: (message: string) => void;
   operating: RefObject<boolean>;
 };
-type Popup = "inspect" | "share" | "discard" | "all" | "delete" | "save" | "load" | "saved" | null;
+type Popup = "inspect" | "share" | "discard" | "all" | "delete" | "save" | "load" | "saved" | "logo" | "batch-logo" | "next-batch" | null;
 type Pixels = { original: HTMLCanvasElement; result?: HTMLCanvasElement };
 interface Job {
   action: "batch" | "single" | "export" | "scan";
@@ -149,7 +154,7 @@ function usePixels(shot: Shot) {
   return { pixels, failed };
 }
 
-export default function Workbench({ photos, active, update, choose, busy, error, say, operating }: Props) {
+export default function Workbench({ photos, active, update, choose, queue, nextBatch, busy, error, say, operating }: Props) {
   const shot = photos[active];
   const { marks, past, redo, width, height } = shot;
   const last = marks.at(-1);
@@ -170,6 +175,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
   const controller = useRef<AbortController | null>(null);
   const film = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
+  const previewed = useRef(new WeakSet<Blob>());
   const done = !!shot.out && !adjust;
   const blocked = busy || !!job;
   const batch = photos.length > 1;
@@ -564,6 +570,9 @@ export default function Workbench({ photos, active, update, choose, busy, error,
       );
       track(zip ? "zip_download" : "photo_download");
       conversion('export', {mode:zip?'batch':shot.sample?'sample':'local',count:list.length,total:photos.length,format:zip?'zip':format});
+      study("study_export", list.some((photo) => photo.sample) ? "sample" : "file", {
+        kind: zip ? "zip" : "single", band: sizeBand(list.length),
+      });
       note(t.ready);
       open("saved");
     } catch {
@@ -624,6 +633,15 @@ export default function Workbench({ photos, active, update, choose, busy, error,
           {t.add}
         </button>
       </div>
+      {queue}
+      {nextBatch && (
+        <button className="button subtle batch-next" type="button" disabled={blocked} onClick={() => {
+          if (dirty) open("next-batch");
+          else { open(null); nextBatch(); }
+        }}>
+          Open next free batch <ArrowRight size={16} />
+        </button>
+      )}
       <div className="work-grid">
         <div className="canvas-area">
           {pixels ? (
@@ -928,6 +946,9 @@ export default function Workbench({ photos, active, update, choose, busy, error,
                   <Brush size={17} />
                   Edit selection
                 </button>
+                <button className="text-link" type="button" disabled={blocked || !pair} onClick={() => open("logo")}>
+                  <Picture size={17} /> Preview replacement logo
+                </button>
               </div>
             </div>
           )}
@@ -1087,6 +1108,29 @@ export default function Workbench({ photos, active, update, choose, busy, error,
         />
       )}
       {popup === "share" && <ShareDialog close={() => open(null)} pair={pair} sample={shot.sample} />}
+      {popup === "logo" && shot.out && (
+        <Suspense fallback={<p role="status">Opening logo preview…</p>}>
+          <LogoPreview base={shot.out} close={() => open(null)} batchLogo={() => open("batch-logo")} onPreview={() => {
+            if (!previewed.current.has(shot.file)) {
+              previewed.current.add(shot.file);
+              study("logo_preview", shot.sample ? "sample" : "file");
+            }
+          }} />
+        </Suspense>
+      )}
+      {popup === "batch-logo" && <Suspense fallback={null}>
+        <ProOffer source="batch_logo" audience={shot.sample ? "sample" : "file"} close={() => open(null)} />
+      </Suspense>}
+      {popup === "next-batch" && (
+        <Modal label="Open next free batch" close={() => open(null)}>
+          <h2>Open the next batch?</h2>
+          <p>Save any results you want to keep before opening the next batch. Unsaved edits in this batch will be cleared when the next batch opens.</p>
+          <div className="dialog-actions">
+            <button className="button subtle" type="button" onClick={() => open(null)}>Stay here</button>
+            <button className="button dark" type="button" onClick={() => { open(null); nextBatch?.(); }}>Open next batch</button>
+          </div>
+        </Modal>
+      )}
       {popup === "saved" && (
         <div className="save-note" role="status">
           <span className="celebrate">
@@ -1116,7 +1160,7 @@ export default function Workbench({ photos, active, update, choose, busy, error,
           apply={(plan) => void apply(plan)}
         />
       )}
-      {popup && popup !== "inspect" && popup !== "share" && popup !== "saved" && popup !== "all" && (
+      {(popup === "discard" || popup === "delete" || popup === "save" || popup === "load") && (
         <Modal label={actionLabel} close={() => open(null)}>
           <h2>{popup === "discard" || popup === "delete" ? t.leave : actionLabel + "?"}</h2>
           <p>

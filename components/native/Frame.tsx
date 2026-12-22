@@ -67,7 +67,7 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                   </a>
                   <h1>{content.h1}</h1>
                   <p className="doc-lead">{content.heroText}</p>
-                  {children}
+                  {route.path !== "/pricing/" && children}
                 </>
               )}
               {content.sections.map((s) => (
@@ -82,6 +82,7 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                   )}
                 </section>
               ))}
+              {route.path === "/pricing/" && children}
               {route.path !== "/contact/" && (
                 <div className="doc-actions">
                   <a className="button primary" href={interactive ? "#editor" : "/#editor"}>

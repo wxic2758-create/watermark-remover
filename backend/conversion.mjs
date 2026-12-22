@@ -3,6 +3,7 @@
 const project = 'prj_3f73311c-626';
 const origin = 'https://watermarkremovernow.com';
 const steps = new Set(['file_selected','page_view','task_start','task_complete','task_error','export','share','download']);
+const studySteps = new Set(['selection_size','free_second_batch','repeat_editor','logo_preview','pro_offer_seen','pro_interest','pro_continue_free','study_export']);
 const blocked = r => r.headers.get('DNT') === '1' || r.headers.get('Sec-GPC') === '1';
 const probe = r => r.headers.get('x-shipsite-probe') === '1';
 const headers = { 'Cache-Control':'private, no-store' };
@@ -30,6 +31,26 @@ function projectProps(name, fields) {
   }
   return props;
 }
+function studyProps(name, fields) {
+  if (!['file','sample','pricing'].includes(fields.audience)) return null;
+  const props = { audience: fields.audience };
+  if (name.startsWith('pro_')) {
+    if (!['second_batch','batch_logo','pricing'].includes(fields.source) ||
+        (fields.source === 'pricing') !== (fields.audience === 'pricing')) return null;
+    props.source = fields.source;
+    props.offer = '7d_499';
+  } else if (fields.audience === 'pricing') return null;
+  if (name === 'selection_size') {
+    if (!['1','2-12','13-24','25-79','80','81-99','100','101+'].includes(fields.band)) return null;
+    props.band = fields.band;
+  }
+  if (name === 'study_export') {
+    if (!['single','zip','logo'].includes(fields.kind) || !['1','2-12'].includes(fields.band)) return null;
+    props.kind = fields.kind;
+    props.band = fields.band;
+  }
+  return props;
+}
 export async function events(request,env) {
   if (env.SHIPSITE_ENVIRONMENT !== 'production' || env.NEXT_PUBLIC_SITE_URL !== origin ||
       new URL(request.url).origin !== origin) return reply(404,'unavailable');
@@ -54,10 +75,15 @@ export async function events(request,env) {
     body=JSON.parse(new TextDecoder().decode(bytes.subarray(0,n)));
   } catch { return reply(400,'invalid_event'); }
   const {name,path,props={}}=body || {};
-  if (!steps.has(name) || typeof path!=='string' || path.length>160 ||
+  if ((!steps.has(name) && !studySteps.has(name)) || typeof path!=='string' || path.length>160 ||
       !/^\/(?:[A-Za-z0-9_-]{1,64}\/){0,5}$/.test(path) || !props || typeof props!=='object' ||
       Array.isArray(props)) return reply(400,'invalid_event');
-  const clean=projectProps(name,props);
+  const isStudy = studySteps.has(name);
+  if (isStudy && (!/^\/(?:batch-watermark-remover\/|remove-date-stamp\/|pricing\/)?$/.test(path) ||
+      typeof props.event_key !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(props.event_key))) {
+    return reply(400,'invalid_event');
+  }
+  const clean=isStudy ? studyProps(name,props) : projectProps(name,props);
   if(!clean) return reply(400,'invalid_props');
   if (probe(request) || props.probe===1) clean.probe=1;
   try {
@@ -67,7 +93,8 @@ export async function events(request,env) {
     const hit=await db.prepare(`INSERT INTO event_limits(bucket,expires,hits) VALUES(?,?,1)
       ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<120`).bind(bucket,(minute+1)*60000).run();
     if(!hit.meta.changes) return reply(429,'rate_limited');
-    const id='evt_'+crypto.randomUUID().replaceAll('-','').slice(-16);
+    const id=isStudy ? 'study_'+name+'_'+(clean.probe ? 'probe_' : '')+props.event_key :
+      'evt_'+crypto.randomUUID().replaceAll('-','').slice(-16);
     await db.batch([db.prepare('DELETE FROM event_limits WHERE expires<=?').bind(now),
       db.prepare('DELETE FROM shipsite_events WHERE shipsite_project_id=? AND occurred_at<?')
         .bind(project,new Date(now-90*86400000).toISOString()),

@@ -1,6 +1,6 @@
 "use client";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { conversion } from "@/lib/conversion";
+import { conversion, rememberEditorUse, sizeBand, study } from "@/lib/conversion";
 import { Images } from "lucide-react";
 import { Hero, GuideHero, watchSectionPhotos, type GuideIntro } from "../studio/Hero";
 import { copy as t } from "@/lib/ui-strings";
@@ -9,6 +9,16 @@ import type { SampleInput, Shot } from "../studio/photos";
 
 const loadWorkbench = () => import("../studio/Workbench");
 const LazyWorkbench = lazy(loadWorkbench);
+const ProOffer = lazy(() => import("../studio/ProOffer"));
+const freeLimit = 12;
+
+function showSecondBatchOffer() {
+  try {
+    if (sessionStorage.getItem("wmrn.second-batch-offer")) return false;
+    sessionStorage.setItem("wmrn.second-batch-offer", "1");
+  } catch { /* The in-page batch counter still prevents a repeat prompt. */ }
+  return true;
+}
 type WorkbenchView = (typeof import("../studio/Workbench"))["default"];
 type LabDemo = `lab-${Sample}`;
 type Demo = Sample | "batch" | "date" | LabDemo;
@@ -39,7 +49,7 @@ function sampleInputs(choice: Sample | "batch" | "date", early?: EarlyRequests):
   );
 }
 
-export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; sampleBoot?: ReactNode }) {
+export default function Editor({ guide, sampleBoot, testControl }: { guide?: GuideIntro; sampleBoot?: ReactNode; testControl?: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const reuse = useRef(false);
   const [Workbench, setWorkbench] = useState<WorkbenchView | typeof LazyWorkbench>(() => LazyWorkbench);
@@ -50,6 +60,10 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
     [drop, setDrop] = useState(false);
   const locked = useRef(false);
   const operating = useRef(false);
+  const pending = useRef<File[]>([]);
+  const [queue, setQueue] = useState({ selected: 0, remaining: 0 });
+  const [secondOffer, setSecondOffer] = useState(false);
+  const fileBatches = useRef(0);
   const { photos, active } = session;
   const count = photos.length;
   const enter = useCallback(
@@ -58,20 +72,36 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
       method: "try_sample" | "open_drop" | "open_paste" | "choose_local",
       withSaved = false,
       early?: EarlyRequests,
+      advance = false,
     ) => {
       if (locked.current || operating.current || !files.length) return;
-      const amount = typeof files === "string" ? (files === "batch" ? 3 : 1) : files.length;
-      if (amount + count > 12) {
-        say(t.tooMany);
-        return;
+      const base = advance ? 0 : count;
+      let group = files;
+      if (typeof files === "string") {
+        if (base + (files === "batch" ? 3 : 1) > freeLimit) {
+          say(t.tooMany);
+          return;
+        }
+        study("selection_size", "sample", { band: sizeBand(files === "batch" ? 3 : 1) });
+      } else {
+        if (!advance) study("selection_size", "file", { band: sizeBand(files.length) });
+        const combined = advance ? files : [...pending.current, ...files];
+        group = combined.slice(0, freeLimit - base);
+        pending.current = combined.slice(freeLimit - base);
+        setQueue((previous) => ({
+          selected: advance ? previous.selected : base + combined.length,
+          remaining: pending.current.length,
+        }));
+        if (!group.length) return;
       }
+      const amount = typeof group === "string" ? (group === "batch" ? 3 : 1) : group.length;
       locked.current = true;
       loading(true);
       say("");
       try {
         // Fetch the editor alongside the selected photo, never on a landing-only visit.
         let ready: WorkbenchView | undefined;
-        if (!count) {
+        if (!base) {
           void loadWorkbench()
             .then((module) => {
               ready = module.default;
@@ -80,21 +110,21 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
         }
         const [{ openFile, openSample, openLab, errorText, readSelection }, inputs] = await Promise.all([
           import("../studio/photos"),
-          typeof files === "string" && !isLab(files) ? sampleInputs(files, early) : [],
+          typeof group === "string" && !isLab(group) ? sampleInputs(group, early) : [],
         ]);
         const next: Shot[] = [];
         const errors = new Set<string>();
-        if (typeof files === "string") {
-          if (isLab(files)) {
-            next.push(await openLab(files.slice(4) as Sample));
+        if (typeof group === "string") {
+          if (isLab(group)) {
+            next.push(await openLab(group.slice(4) as Sample));
             track("lab_open");
           } else {
-            for (const input of inputs) next.push(await openSample(input, !count && amount === 1));
+            for (const input of inputs) next.push(await openSample(input, !base && amount === 1));
           }
         } else {
-          for (const file of files) {
+          for (const file of group) {
             try {
-              next.push(await openFile(file, file.name || "pasted.png", { keepView: !count && amount === 1, automatic: !withSaved && !count && amount === 1 && ["/", "/remove-date-stamp/"].includes(location.pathname), dateHint: !withSaved && !next.length && /^\/remove-date-stamp\/?$/.test(location.pathname) }));
+              next.push(await openFile(file, file.name || "pasted.png", { keepView: !base && amount === 1, automatic: !withSaved && !base && amount === 1 && ["/", "/remove-date-stamp/"].includes(location.pathname), dateHint: !withSaved && !next.length && /^\/remove-date-stamp\/?$/.test(location.pathname) }));
             } catch (err) {
               errors.add(errorText(err));
             }
@@ -116,10 +146,19 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
           // Skip a second Suspense wait when the editor arrived first. Never
           // change component identity after mounting an editing session.
           const loaded = ready;
-          if (loaded) setWorkbench(() => loaded);
-          setSession((prev) => ({ photos: [...prev.photos, ...next], active: prev.photos.length }));
+          if (!count && loaded) setWorkbench(() => loaded);
+          setSession((prev) => advance
+            ? { photos: next, active: 0 }
+            : { photos: [...prev.photos, ...next], active: prev.photos.length });
           track(method);
           conversion("file_selected", {mode:typeof files === "string" ? "sample" : "file",count:next.length});
+          if (typeof files !== "string") {
+            rememberEditorUse();
+            if (!base && ++fileBatches.current === 2) {
+              study("free_second_batch", "file");
+              setSecondOffer(showSecondBatchOffer());
+            }
+          }
           window.scrollTo({ top: 0, behavior: "instant" });
         }
       } catch {
@@ -219,6 +258,12 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
     input.current?.click();
   };
   const tool = guide?.type === "batch" ? "batch-repair" : "single-repair";
+  const nextBatch = () => void enter(pending.current, "choose_local", false, undefined, true);
+  const batchQueue = queue.selected > freeLimit && (
+    <div className="batch-queue">
+      <span>{queue.selected} photos selected · {Math.ceil(queue.selected / freeLimit)} free batches{queue.remaining > 0 && ` · ${queue.remaining} waiting`}</span>
+    </div>
+  );
   return (
     <section
       id="editor"
@@ -254,6 +299,7 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
           </div>
         </div>
       )}
+      {testControl}
       {count ? (
         <Suspense
           fallback={
@@ -264,6 +310,8 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
         >
           <Workbench
             {...{ photos, active, choose, operating, busy, error }}
+            queue={batchQueue}
+            nextBatch={queue.remaining ? nextBatch : undefined}
             say={say}
             update={(photos, active) => setSession({ photos, active })}
           />
@@ -284,6 +332,13 @@ export default function Editor({ guide, sampleBoot }: { guide?: GuideIntro; samp
           busy={busy}
         />
       )}
+      {!count && queue.remaining > 0 && (
+        <div className="wrap">
+          {batchQueue}
+          <button type="button" className="button subtle" disabled={busy} onClick={nextBatch}>Open next free batch</button>
+        </div>
+      )}
+      {secondOffer && <Suspense fallback={null}><ProOffer source="second_batch" audience="file" close={() => setSecondOffer(false)} /></Suspense>}
     </section>
   );
 }
