@@ -402,7 +402,8 @@ export async function runShot(
   try {
     signal.throwIfAborted();
     drawMask(mask, marks);
-    result = await repair(original, mask, { signal, onProgress });
+    const guided = marks.every(m => m.kind === "trace");
+    result = await repair(original, mask, { signal, onProgress, guided });
     signal.throwIfAborted();
     const out = await encode(result, "png");
     signal.throwIfAborted();

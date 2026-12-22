@@ -4,7 +4,7 @@ import { cropMask, fill, findRegions, type Region } from "./inpaint";
 export { decode, MAX_BYTES, MAX_EDGE, MAX_PIXELS } from "./input";
 export { archive, encode, fileName, type Format } from "./output";
 
-type Options = { signal?: AbortSignal; onProgress?: (ratio: number) => void };
+type Options = { guided?: boolean; signal?: AbortSignal; onProgress?: (ratio: number) => void };
 
 function check(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("AbortError", "AbortError");
@@ -148,6 +148,7 @@ export async function repair(src: HTMLCanvasElement, mask: HTMLCanvasElement, op
       const report = (ratio: number) => onProgress?.(0.04 + 0.94 * ((completed + ratio * box.count) / total));
       const read = (): Region => ({
         ...box,
+        guided: options.guided,
         mask: cropMask(selection, width, box),
         data: srcCtx.getImageData(box.x, box.y, box.width, box.height).data,
       });

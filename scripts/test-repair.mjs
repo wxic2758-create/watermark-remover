@@ -520,3 +520,34 @@ try {
 } finally {
   server.close();
 }
+// Cross a straight two-tone edge with a diagonal opaque stroke. Neither
+// side of the reconstructed edge should inherit pixels from the other.
+for (const slope of [0, 1, -1]) {
+  const width = 160,
+    height = 120,
+    mask = new Uint8Array(width * height);
+  const data = new Uint8ClampedArray(mask.length * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x;
+      mask[p] = +(Math.abs(x - 58 - y * 0.36) < 7 && y > 15 && y < 105);
+      const light = y < 60 + slope * (x - 80);
+      data.set(light ? [205, 225, 245, 255] : [28, 45, 50, 255], p * 4);
+    }
+  const clean = data.slice();
+  for (let p = 0; p < mask.length; p++) if (mask[p]) data.set([246, 240, 255, 255], p * 4);
+  await native.fill({ data, mask, width, height, spanX: 50, spanY: 90, guided: true }, () => {});
+  let crossed = 0,
+    rough = 0;
+  for (let p = 0; p < mask.length; p++) {
+    if (!mask[p]) {
+      for (let c = 0; c < 4; c++) assert.equal(data[4 * p + c], clean[4 * p + c]);
+      continue;
+    }
+    if (data[p * 4] > 110 !== clean[p * 4] > 110) crossed++;
+    rough += Math.abs(data[p * 4] - clean[p * 4]);
+  }
+  assert.equal(crossed, 0);
+  assert(rough < mask.reduce((a, b) => a + b, 0));
+  console.log("guided contour", slope, crossed, rough);
+}
