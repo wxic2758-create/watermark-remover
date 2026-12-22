@@ -409,6 +409,30 @@ type Patch = Details & {
 };
 const patches = new WeakMap<Stroke, Patch>();
 
+// Keep only the versioned public model in memory. Never retain a photo
+// or its selection in the shared promise. A failed request is retryable.
+const captionLoadMs = 16000;
+let captionWeights: Promise<ArrayBuffer> | undefined;
+function loadCaptionWeights() {
+  if (captionWeights) return captionWeights;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), captionLoadMs);
+  captionWeights = fetch("/restore-v2.wasm", {
+    credentials: "omit",
+    cache: "force-cache",
+    signal: controller.signal,
+  }).then(async response => {
+    if (!response.ok) throw Error("model");
+    const bytes = await response.arrayBuffer();
+    if (new DataView(bytes).getUint32(0) !== 0x0061736d) throw Error("model");
+    return bytes;
+  }).catch(error => {
+    captionWeights = undefined;
+    throw error;
+  }).finally(() => clearTimeout(timer));
+  return captionWeights;
+}
+
 export async function recoverCaption(
   source: HTMLCanvasElement,
   file: Blob,
@@ -473,17 +497,34 @@ export async function recoverCaption(
     const worker = new Worker("/restore-v2.js");
     job = worker;
     const result = await new Promise<CaptionResult>((resolve) => {
+      let done = false;
       const stop = () => finish(null);
       const finish = (data: CaptionResult) => {
+        if (done) return;
+        done = true;
         clearTimeout(timeout);
         signal.removeEventListener("abort", stop);
         resolve(data);
       };
-      const timeout = setTimeout(stop, 2200);
+      let timeout = setTimeout(stop, captionLoadMs);
       signal.addEventListener("abort", stop, { once: true });
       worker.onerror = stop;
-      worker.onmessage = (e) => finish(e.data);
-      worker.postMessage({ rgba, mask, w: width, h: height, search: !mark }, [rgba.buffer]);
+      worker.onmessage = (e) => {
+        if (done) return;
+        if (e.data === "inference") {
+          clearTimeout(timeout);
+          timeout = setTimeout(stop, 3200);
+          return;
+        }
+        finish(e.data);
+      };
+      // Fetch while the worker script loads. Start the computation timer
+      // only once the message actually reaches the worker.
+      loadCaptionWeights().then(bytes => {
+        if (!done) worker.postMessage(
+          { rgba, mask, w: width, h: height, search: !mark, bytes }, [rgba.buffer],
+        );
+      }).catch(stop);
     });
     if (
       !result ||

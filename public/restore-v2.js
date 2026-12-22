@@ -1,4 +1,4 @@
-self.onmessage = async ({ data: { rgba, w, h, mask, search } }) => {
+self.onmessage = async ({ data: { rgba, w, h, mask, search, bytes } }) => {
   try {
     if (
       w < 4 ||
@@ -11,11 +11,17 @@ self.onmessage = async ({ data: { rgba, w, h, mask, search } }) => {
       rgba.length !== 4 * w * h
     )
       throw Error();
-    const response = await fetch("/restore-v2.wasm", { credentials: "omit" });
-    if (!response.ok) throw Error();
+    if (bytes) {
+      self.postMessage("inference");
+    } else {
+      // Older editor tabs load the same model from within the worker.
+      const response = await fetch("/restore-v2.wasm", { credentials: "omit" });
+      if (!response.ok) throw Error();
+      bytes = await response.arrayBuffer();
+    }
     const {
       instance: { exports: model },
-    } = await WebAssembly.instantiate(await response.arrayBuffer());
+    } = await WebAssembly.instantiate(bytes);
     const z = predict(model, rgba, w, h);
     if (search) searchViews(model, rgba, w, h, z);
     const match = combine(mask, rgba, w, h, z, search);
