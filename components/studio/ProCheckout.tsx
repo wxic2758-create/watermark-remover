@@ -1,8 +1,8 @@
 "use client";
 
 import "@/app/pro-checkout.css";
-import { useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { passExpiry, ProJob, proRequest, type ProStatus } from "./pro-access";
+import { useContext, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { passExpiry, proPlans, ProJob, proRequest, type ProStatus } from "./pro-access";
 
 export default function ProCheckout({ fallback, close, embedded = false }: {
   fallback: ReactNode;
@@ -17,6 +17,11 @@ export default function ProCheckout({ fallback, close, embedded = false }: {
   const [recovery, showRecovery] = useState(false);
   const [code, reveal] = useState("");
   const [comingBack, setComingBack] = useState(false);
+  const [selected, selectPlan] = useState("week");
+  const choiceGroup = useId();
+  const enabledPlans = state?.plans;
+  const availablePlans = enabledPlans ? proPlans.filter((plan) => enabledPlans.includes(plan.id)) : proPlans.slice(0, 1);
+  const plan = availablePlans.find((option) => option.id === selected) ?? availablePlans[0] ?? proPlans[0];
   const refresh = () => proRequest("status").then((next) => { setStatus(next); setStatusFailed(false); });
   const reconcile = () => proRequest("reconcile", { method: "POST" }).then(setStatus);
   useEffect(() => {
@@ -47,7 +52,7 @@ export default function ProCheckout({ fallback, close, embedded = false }: {
       catch { setNotice("Your browser couldn’t save this job. Free editing is still open. Free up browser storage before starting checkout."); return; }
       const create = async () => {
         await proRequest("session", { method: "POST" });
-        setStatus(await proRequest("checkout", { method: "POST" }));
+        setStatus(await proRequest("checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: plan.id }) }));
       };
       if (!navigator.locks) { setNotice("Open checkout in an up-to-date browser."); return; }
       await navigator.locks.request("wmrn-pro-checkout", create);
@@ -69,22 +74,33 @@ export default function ProCheckout({ fallback, close, embedded = false }: {
   const active = phase === "active";
   return <div className="pro-checkout" data-clarity-mask="true">
     {!state.available && phase === "none" && fallback}
-    {(!embedded || state.mode === "test") && <h2>{state.mode === "test" ? "Pro · Test checkout" : "Pro · 7-day pass"}</h2>}
+    {(!embedded || state.mode === "test") && <h2>{state.mode === "test" ? "Pro · Test checkout" : "Pro passes"}</h2>}
     {state.mode === "test" && <p>Use sandbox card details only. This test pass works on this preview.</p>}
-    {active ? <p role="status">Pro is active until <strong>{passExpiry(state)}</strong> in your local time.</p> : !embedded && <>
-      <p><strong>$4.99 USD for 7 days</strong>. Checkout shows your payment currency and applicable tax. Your 168 hours start when payment is confirmed.</p>
-      {phase !== "pending" && <p>Start as many queues as you need while your pass is active, with up to 100 photos per queue. Use folder import, templates, batch review, replacement logos and full-size ZIPs.</p>}
+    {active ? <p role="status">Pro is active until <strong>{passExpiry(state)}</strong> in your local time. Your pass is for {state.passDays ?? 7} days.</p> : !embedded && phase !== "pending" && <>
+      {availablePlans.length === 1 && <p><strong>${plan.price} USD for {plan.days} days.</strong></p>}
+      <p>Checkout shows your payment currency and applicable tax. Your pass starts when payment is confirmed and never renews automatically.</p>
+      <p>Start as many queues as you need while your pass is active, with up to 100 photos per queue. Use folder import, templates, batch review, replacement logos and full-size ZIPs.</p>
     </>}
-    {phase === "pending" && <p role="status">Waiting for payment confirmation. If you already paid, check again here.</p>}
+    {phase === "pending" && <p role="status">Waiting for payment confirmation for your {state.passDays ?? 7}-day pass. If you already paid, check again here.</p>}
     {comingBack && phase === "none" && <p role="status">Return to the browser that opened checkout, or use your recovery code after the payment is confirmed.</p>}
     {phase === "closed" && <p role="status">The last checkout closed without a confirmed payment. You can start a new checkout.</p>}
     {phase === "expired" && <p role="status">This pass expired. Any saved job stays in this browser.</p>}
     {phase === "revoked" && <p role="status">This pass was revoked after a refund or payment dispute. Your local job stays in this browser.</p>}
     {state.checkoutUrl && <p>Checkout opens a new tab. Return to this tab to keep editing.</p>}
+    {state.available && !active && phase !== "pending" && availablePlans.length > 1 && <fieldset className="pro-plan-picker" disabled={busy}>
+      <legend>Choose a Pro pass</legend>
+      <div className="pro-plan-options">
+        {availablePlans.map((option) => <label className="pro-plan-option" key={option.id}>
+          <input type="radio" name={choiceGroup} checked={plan.id === option.id} onChange={() => selectPlan(option.id)} />
+          <span>{option.days} days</span>
+          <strong>${option.price} USD</strong>
+        </label>)}
+      </div>
+    </fieldset>}
     <div className={close ? "dialog-actions" : "doc-actions"}>
       {active && (job ? <button className="button dark" type="button" onClick={() => { close?.(); job.openBatch(); }}>Open Pro batch workspace</button> :
         <a className="button dark" href="/#pro-access">Open Pro batch workspace</a>)}
-      {state.available && !active && phase !== "pending" && <button className="button dark" type="button" disabled={busy} onClick={prepare}>Buy Pro for $4.99</button>}
+      {state.available && !active && phase !== "pending" && <button className="button dark" type="button" disabled={busy} onClick={prepare}>Buy Pro for ${plan.price}</button>}
       {state.checkoutUrl && <a className="button dark" href={state.checkoutUrl} target="_blank" rel="noopener noreferrer">Continue to Waffo checkout</a>}
       {phase === "pending" && <button className="button subtle" type="button" disabled={busy}
         onClick={() => void act(reconcile, "Payment status is temporarily unavailable.")}>Check payment status</button>}

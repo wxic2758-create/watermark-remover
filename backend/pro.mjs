@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { checkout, orderFacts, signedEvent } from './waffo.mjs';
+import plans from '../lib/pro-plans.json' with { type: 'json' };
 
 const ROOT = '/api/_site/pro/';
 const LIVE = 'https://watermarkremovernow.com';
@@ -8,7 +9,8 @@ const PREVIEWS = new Set([
   'https://shipsite-site-prj-3f73311c-626-watermark-remov-preview.wxic2758.workers.dev',
 ]);
 const SLOT = '__Host-wmrn-pro';
-const PASS = 168 * 3600000;
+const day = 24 * 3600000;
+const productBindings = { week: 'WAFFO_PRODUCT_ID', month: 'WAFFO_PRODUCT_ID_30D', year: 'WAFFO_PRODUCT_ID_365D' };
 const keyFormat = /^[A-Za-z0-9_-]{43}$/;
 const eventTypes = new Set(['order.completed', 'checkout.expired', 'refund.succeeded', 'chargeback.filed']);
 const tagged = (value, prefix) => typeof value === 'string' && new RegExp(`^${prefix}_[A-Za-z0-9]{6,60}$`).test(value);
@@ -19,8 +21,11 @@ function configuration(env, origin) {
       !(mode === 'test' && PREVIEWS.has(origin) && env.SHIPSITE_ENVIRONMENT === 'preview')) return null;
   if (!env.DB || !tagged(env.WAFFO_MERCHANT_ID, 'MER') || !tagged(env.WAFFO_STORE_ID, 'STO') ||
       !tagged(env.WAFFO_PRODUCT_ID, 'PROD') || !env.WAFFO_PRIVATE_KEY || !env.WAFFO_WEBHOOK_PUBLIC_KEY) return null;
+  const catalog = plans.map((plan) => ({ ...plan, product: env[productBindings[plan.id]] }))
+    .filter((plan) => tagged(plan.product, 'PROD'));
+  if (new Set(catalog.map((plan) => plan.product)).size !== catalog.length) return null;
   return { origin, mode, merchant: env.WAFFO_MERCHANT_ID, store: env.WAFFO_STORE_ID,
-    product: env.WAFFO_PRODUCT_ID, privateKey: env.WAFFO_PRIVATE_KEY, publicKey: env.WAFFO_WEBHOOK_PUBLIC_KEY,
+    catalog, privateKey: env.WAFFO_PRIVATE_KEY, publicKey: env.WAFFO_WEBHOOK_PUBLIC_KEY,
     sales: env.WMRN_PRO_SALES_OPEN === '1', db: env.DB };
 }
 
@@ -62,15 +67,24 @@ function status(config, order) {
   if (state === 'paid') state = order.expires_at > Date.now() ? 'active' : 'expired';
   if (state === 'creating') state = 'pending';
   return { available: config.sales, mode: config.mode, state,
+    plans: config.catalog.map((plan) => plan.id),
+    ...(order ? { passDays: order.pass_days ?? 7 } : {}),
     ...(state === 'active' ? { expiresAt: new Date(order.expires_at).toISOString() } : {}),
     ...(state === 'pending' && order.checkout_url && order.session_expires_at > Date.now()
       ? { checkoutUrl: order.checkout_url } : {}),
   };
 }
 
-async function start(config, token) {
+async function start(config, token, request) {
   if (!config.sales) return json(403, { error: 'sales_closed' });
   if (!token) return json(409, { error: 'session_required' });
+  let choice = 'week';
+  if (request.body) {
+    try { choice = JSON.parse(new TextDecoder().decode(await bytes(request, 256))).plan; }
+    catch { return json(400, { error: 'invalid_plan' }); }
+  }
+  const plan = config.catalog.find((entry) => entry.id === choice);
+  if (!plan) return json(400, { error: 'invalid_plan' });
   const now = Date.now();
   const owner = hash(token);
   // A creating row never exposes a URL. Pending rows may have a payable
@@ -81,12 +95,12 @@ async function start(config, token) {
     .bind(config.mode, owner, now, now - 60000);
   const id = `wmrn_${crypto.randomUUID()}`;
   const reserve = config.db.prepare(`INSERT OR IGNORE INTO pro_orders
-    (id,owner_hash,mode,store_id,product_id,created_at,state) VALUES (?,?,?,?,?,?,'creating')`)
-    .bind(id, owner, config.mode, config.store, config.product, now);
+    (id,owner_hash,mode,store_id,product_id,created_at,pass_days,state) VALUES (?,?,?,?,?,?,?,'creating')`)
+    .bind(id, owner, config.mode, config.store, plan.product, now, plan.days);
   const [, inserted] = await config.db.batch([closeOrExpire, reserve]);
   if (!inserted.meta.changes) return json(200, status(config, await owned(config, token)));
   try {
-    const session = await checkout(config, { id, product_id: config.product });
+    const session = await checkout(config, { id, product_id: plan.product }, plan.price);
     await config.db.prepare(`UPDATE pro_orders SET state='pending', session_id=?, checkout_url=?, session_expires_at=?
       WHERE id=? AND state='creating'`).bind(session.sessionId, session.url, session.expires, id).run();
   } catch (error) {
@@ -102,9 +116,9 @@ function cents(value) {
   return Math.round(Number(value) * 100);
 }
 
-function validPrice(price) {
+function validPrice(price, subtotal) {
   const tax = cents(price?.taxAmount);
-  return price?.currency === 'USD' && cents(price.subtotal) === 499 && tax >= 0 && cents(price.total) === 499 + tax;
+  return price?.currency === 'USD' && cents(price.subtotal) === subtotal && tax >= 0 && cents(price.total) === subtotal + tax;
 }
 
 function matches(order, providerOrder) {
@@ -126,14 +140,17 @@ async function webhook(request, config) {
   const { eventType: type, eventId: id, data } = event;
   if (!eventTypes.has(type)) return json(200, { ok: true });
   if (!data || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return json(400, { error: 'invalid_event' });
-  const { db, mode, store, product } = config;
+  const { db, mode, store } = config;
   const seen = await db.prepare('SELECT 1 FROM pro_webhooks WHERE mode=? AND event_type=? AND event_id=?')
     .bind(mode, type, id).first();
   if (seen) return json(200, { ok: true });
   const expiry = type === 'checkout.expired';
-  const order = await db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND store_id=? AND product_id=? AND ${expiry ? 'session_id' : 'id'}=?`)
-    .bind(mode, store, product, expiry ? data.sessionId ?? '' : data.orderMerchantExternalId ?? '').first();
+  const order = await db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND store_id=? AND ${expiry ? 'session_id' : 'id'}=?`)
+    .bind(mode, store, expiry ? data.sessionId ?? '' : data.orderMerchantExternalId ?? '').first();
   if (!order) return json(200, { ok: true });
+  const plan = config.catalog.find((candidate) => candidate.product === order.product_id && candidate.days === order.pass_days);
+  if (!plan) return json(503, { error: 'unavailable_plan' });
+  const subtotal = cents(plan.price);
 
   const facts = await orderFacts(config, order.id);
   if (!Array.isArray(facts.onetimeOrders) || !Array.isArray(facts.payments)) throw new Error('Missing order facts');
@@ -152,8 +169,8 @@ async function webhook(request, config) {
     if (!matches(order, current) || current.status !== 'completed' || current.currency !== 'USD' ||
         !tagged(data.orderId, 'ORD') || !tagged(data.paymentId, 'PAY') || data.orderId !== current.id ||
         data.paymentId !== payment.id || payment.orderId !== current.id || payment.orderMerchantExternalId !== order.id ||
-        payment.status !== 'succeeded' || data.currency !== 'USD' || !validPrice(current.priceSnapshot) ||
-        !validPrice(payment.snapshotAmountDetails) || cents(payment.snapshotAmountDetails.discountAmount) !== 0 ||
+        payment.status !== 'succeeded' || data.currency !== 'USD' || !validPrice(current.priceSnapshot, subtotal) ||
+        !validPrice(payment.snapshotAmountDetails, subtotal) || cents(payment.snapshotAmountDetails.discountAmount) !== 0 ||
         cents(payment.snapshotAmountDetails.total) !== cents(current.priceSnapshot.total) ||
         (order.provider_payment_id && order.provider_payment_id !== payment.id)) {
       return json(409, { error: 'order_mismatch' });
@@ -168,7 +185,7 @@ async function webhook(request, config) {
       if (payment.refundStatus !== 'refunded') {
         update = db.prepare(`UPDATE pro_orders SET state='paid', provider_order_id=?, provider_payment_id=?,
           paid_at=?, expires_at=?, checkout_url=NULL WHERE id=? AND state='pending'`)
-          .bind(current.id, payment.id, paid, paid + PASS, order.id);
+          .bind(current.id, payment.id, paid, paid + plan.days * day, order.id);
       }
     }
     if (type === 'refund.succeeded' && (data.refundStatus !== 'succeeded' || payment.refundStatus !== 'refunded')) {
@@ -200,7 +217,7 @@ export async function pro(request, env) {
     if (action === 'webhook') return await webhook(request, config);
     if (request.headers.get('origin') !== config.origin) return json(403, { error: 'origin' });
     if (action === 'session' && config.sales) return json(200, { ok: true }, token ?? secret());
-    if (action === 'checkout') return await start(config, token);
+    if (action === 'checkout') return await start(config, token, request);
     if (action === 'recover') {
       let code;
       try { code = JSON.parse(new TextDecoder().decode(await bytes(request, 256))).code; }

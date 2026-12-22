@@ -38,10 +38,10 @@ export default function Pricing(props: NativeRouteProps) {
         </section>
         <section className="plan-card featured-plan" aria-labelledby="pro-plan">
           <h2 id="pro-plan">Pro</h2>
-          <p className="plan-price">$4.99 <span>USD / 7 days</span></p>
-          <p className="plan-note">One payment. No automatic renewal.</p>
+          <p className="plan-price">$4.99 <span>USD and up</span></p>
+          <p className="plan-note">7-, 30- and 365-day passes. One payment. No automatic renewal.</p>
           <ul className="plan-benefits">
-            <li><Check />Up to 100 photos per queue, with as many queues as you need during your 7-day pass</li>
+            <li><Check />Up to 100 photos per queue, with as many queues as you need while your pass is active</li>
             <li><Check />Keep multiple templates and focus review on flagged results</li>
             <li><Check />Preview a logo, then apply it to groups</li>
             <li><Check />Pause, resume or retry without starting over</li>
@@ -62,8 +62,8 @@ export default function Pricing(props: NativeRouteProps) {
         </table>
       </section>
       <section className="plan-details" aria-labelledby="pass-details">
-        <h2 id="pass-details">The 7-day pass</h2>
-        <p>Access starts after payment is confirmed and ends 168 hours later. Checkout shows the currency you’ll pay in, any conversion charges and applicable taxes.</p>
+        <h2 id="pass-details">How your pass works</h2>
+        <p>Choose 7 days for USD 4.99, 30 days for USD 9.99 or 365 days for USD 59.99. The time starts when payment is confirmed. All passes end after the selected period without renewing. Checkout shows your payment currency, conversion charges and applicable taxes.</p>
         <p>Keep your private recovery code to restore active access in a different browser. Photos and local projects stay in the browser where you worked on them.</p>
         <p>For a refund or help with a charge, <a href="/contact/#payment-support">contact support</a> with the Waffo order reference from your receipt. Waffo reviews requests under its policy and applicable law. <a href="/terms/#pro-terms">Purchase and refund terms</a></p>
       </section>

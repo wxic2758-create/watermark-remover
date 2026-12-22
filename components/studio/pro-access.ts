@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import plans from "@/lib/pro-plans.json";
 import type { Logo, Placement } from "./logo";
 
 export type ProStatus = {
@@ -7,7 +8,11 @@ export type ProStatus = {
   state: "none" | "pending" | "active" | "closed" | "expired" | "revoked";
   expiresAt?: string;
   checkoutUrl?: string;
+  plans?: string[];
+  passDays?: number;
 };
+
+export const proPlans = plans;
 
 export type LogoDraft = { shotId: number; logo?: Logo; placement: Placement; authorized: boolean };
 

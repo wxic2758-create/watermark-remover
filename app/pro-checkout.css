@@ -19,6 +19,51 @@
   min-height: 44px;
   font-size: 1rem;
 }
+.pro-plan-picker {
+  min-width: 0;
+  margin: .75rem 0;
+  padding: 0;
+  border: 0;
+}
+.pro-plan-picker legend {
+  margin-bottom: .4rem;
+  font-weight: 650;
+}
+.pro-plan-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem;
+}
+.pro-checkout .pro-plan-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: .35rem;
+  min-height: 52px;
+  margin: 0;
+  padding: .45rem;
+  border: 1px solid #cfc0b5;
+  border-radius: .65rem;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.pro-plan-option:has(input:checked) {
+  border-color: #b7542a;
+  background: #fbefdf;
+}
+.pro-plan-option:has(input:focus-visible) {
+  outline: 2px solid #135fa4;
+  outline-offset: 2px;
+}
+.pro-checkout .pro-plan-option input {
+  width: 1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: #ad4824;
+}
+.pro-plan-option strong {
+  grid-column: 1 / -1;
+}
 .pro-payment-links a {
   text-decoration: underline;
 }

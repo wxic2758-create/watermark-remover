@@ -19,7 +19,7 @@ async function post(config, path, body) {
   return payload.data;
 }
 
-export async function checkout(config, order) {
+export async function checkout(config, order, amount = '4.99') {
   const { store } = await post(config, '/v1/graphql', {
     query: `query($id: String!) { store(id: $id) { id website prodEnabled
       onetimeProducts { id status prices { currency priceInfo { amount taxCategory } } }
@@ -34,11 +34,11 @@ export async function checkout(config, order) {
     : config.mode === 'test' && store?.website === null;
   if (store?.id !== config.store || !websiteMatches ||
       (config.mode === 'prod' && store.prodEnabled !== true) || product?.status !== 'active' ||
-      price?.amount !== '4.99' || price.taxCategory !== 'saas') throw new Error('Unexpected storefront or product');
+      price?.amount !== amount || price.taxCategory !== 'saas') throw new Error('Unexpected storefront or product');
   const data = await post(config, '/v1/actions/checkout/create-session', {
     productId: order.product_id,
     currency: 'USD',
-    priceSnapshot: { amount: '4.99', taxIncluded: false, taxCategory: 'saas' },
+    priceSnapshot: { amount, taxIncluded: false, taxCategory: 'saas' },
     language: 'en',
     expiresInSeconds: 1800,
     allowPromotionCodes: false,

@@ -1,13 +1,13 @@
 {
   "title": "Pricing | WatermarkRemoverNow Free and Pro",
-  "description": "Compare free original-size exports and 12-photo batches with the $4.99 USD one-time 7-day Pro pass for up to 100 photos per queue.",
+  "description": "Compare free 12-photo batches with one-time 7-, 30- and 365-day Pro passes from $4.99 USD. Export at original size on all plans.",
   "h1": "Photo editor pricing",
   "heroText": "Keep editing and exporting for free. Choose Pro when you want one workspace for a larger set of photos.",
   "ctas": [],
   "sections": [],
   "faq": [
     { "question": "Can I keep using Free for large selections?", "answer": "Yes. Select more than 12 photos and continue in free batches of up to 12. You can use as many free batches as you need and export original-size photos and ZIPs." },
-    { "question": "What if I select more than 100 photos?", "answer": "Use the same pass for as many queues as you need during its 168 hours. The editor offers consecutive groups of up to 100 photos. Export and clear the current queue before choosing the next group. If you choose photos or a folder directly in the Pro workspace, select up to 100 files for each queue yourself. For example, 101 photos take two Pro queues or nine free batches." },
+    { "question": "What if I select more than 100 photos?", "answer": "Use the same pass for as many queues as you need while it is active. The editor offers consecutive groups of up to 100 photos. Export and clear the current queue before choosing the next group. If you choose photos or a folder directly in the Pro workspace, select up to 100 files for each queue yourself. For example, 101 photos take two Pro queues or nine free batches." },
     { "question": "Does Pro change file or device limits?", "answer": "Both plans use the same file limits. Use JPG, PNG, WebP or still AVIF in compatible browsers. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on its longest side. On devices with less memory, work in smaller groups." },
     { "question": "What happens when the pass ends?", "answer": "You can continue editing and exporting with Free. Keep any ZIPs you downloaded. Saved Pro projects remain in the same browser, where you can resume them with an active pass." }
   ]

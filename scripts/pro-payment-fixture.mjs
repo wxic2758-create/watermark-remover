@@ -18,6 +18,7 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 20
 export function fixture() {
   const database = new DatabaseSync(':memory:');
   database.exec(readFileSync(new URL('../migrations/0003_pro_orders.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../migrations/0004_pro_pass_days.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const statement = database.prepare(query);
@@ -39,8 +40,10 @@ export function fixture() {
   const env = { SHIPSITE_ENVIRONMENT: 'preview', WMRN_PRO_MODE: 'test', WMRN_PRO_SALES_OPEN: '1',
     WMRN_PRO_TEST_ACCESS: 'f'.repeat(43),
     WAFFO_MERCHANT_ID: 'MER_Fixture1', WAFFO_STORE_ID: 'STO_Fixture1', WAFFO_PRODUCT_ID: 'PROD_Fixture1',
+    WAFFO_PRODUCT_ID_30D: 'PROD_Fixture30', WAFFO_PRODUCT_ID_365D: 'PROD_Fixture365',
     WAFFO_PRIVATE_KEY: privateKey, WAFFO_WEBHOOK_PUBLIC_KEY: publicKey, DB };
   const orders = new Map();
+  const prices = new Map([[env.WAFFO_PRODUCT_ID, '4.99'], [env.WAFFO_PRODUCT_ID_30D, '9.99'], [env.WAFFO_PRODUCT_ID_365D, '59.99']]);
   const baseFetch = globalThis.fetch;
   let checkoutCount = 0;
   let wrongStore = false;
@@ -58,12 +61,13 @@ export function fixture() {
     assert(verify('sha256', Buffer.from(`POST\n${parsed.pathname}\n${timestamp}\n${digest}`), publicKey,
       Buffer.from(options.headers['X-Signature'], 'base64')));
     if (parsed.pathname.endsWith('create-session')) {
-      assert.equal(body.productId, env.WAFFO_PRODUCT_ID);
+      assert(prices.has(body.productId));
+      assert.equal(body.priceSnapshot.amount, prices.get(body.productId));
       assert.equal(body.currency, 'USD');
       assert.equal(body.allowPromotionCodes, false);
       assert.equal(body.successUrl, origin + '/pricing/?pro=return#pro');
       assert.equal(body.metadata.wmrnOrder, body.orderMerchantExternalId);
-      assert.equal(body.metadata.wmrnProduct, env.WAFFO_PRODUCT_ID);
+      assert.equal(body.metadata.wmrnProduct, body.productId);
       assert(!/photo|filename|logo|buyerEmail/i.test(JSON.stringify(body)));
       const sessionId = `cs_${crypto.randomUUID()}`;
       checkoutCount++;
@@ -75,15 +79,16 @@ export function fixture() {
     if (body.variables.id) {
       return Response.json({ data: { store: { id: env.WAFFO_STORE_ID,
         website: wrongStore ? 'https://example.test' : unapprovedWebsite ? null : 'https://watermarkremovernow.com', prodEnabled: false,
-        onetimeProducts: [{ id: env.WAFFO_PRODUCT_ID, status: 'active', prices: [
-          { currency: 'USD', priceInfo: { amount: '4.99', taxCategory: 'saas' } },
-        ] }] } } });
+        onetimeProducts: [...prices].map(([id, amount]) => ({ id, status: 'active', prices: [
+          { currency: 'USD', priceInfo: { amount, taxCategory: 'saas' } },
+        ] })) } } });
     }
     assert.equal(body.variables.store, env.WAFFO_STORE_ID);
     const order = orders.get(body.variables.ref);
     if (!order?.data) return Response.json({ data: { onetimeOrders: [], payments: [] } });
     const data = order.data;
-    const priceSnapshot = { currency: 'USD', subtotal: '4.99', taxAmount: '0.37', total: '5.36', discountAmount: '0.00' };
+    const subtotal = prices.get(order.body.productId);
+    const priceSnapshot = { currency: 'USD', subtotal, taxAmount: '0.37', total: (Number(subtotal) + 0.37).toFixed(2), discountAmount: '0.00' };
     return Response.json({ data: { onetimeOrders: [{ id: data.orderId, status: data.orderStatus, currency: 'USD',
       orderMerchantExternalId: body.variables.ref, metadata: JSON.stringify(order.body.metadata), priceSnapshot }], payments: [{
       id: data.paymentId, orderId: data.orderId, status: 'succeeded', orderMerchantExternalId: body.variables.ref,
@@ -96,8 +101,9 @@ export function fixture() {
   function payment(ref) {
     const row = orders.get(ref);
     const serial = String([...orders.keys()].indexOf(ref) + 10000);
+    const total = (Number(prices.get(row.body.productId)) + 0.37).toFixed(2);
     row.data ??= { orderId: `ORD_Test${serial}`, paymentId: `PAY_Test${serial}`, orderStatus: 'completed',
-      paymentStatus: 'succeeded', currency: 'USD', amount: '5.36', chargedAmount: '5.36', paymentTimestamp: new Date().toISOString(),
+      paymentStatus: 'succeeded', currency: 'USD', amount: total, chargedAmount: total, paymentTimestamp: new Date().toISOString(),
       orderMerchantExternalId: ref };
     return { eventId: row.data.paymentId, eventType: 'order.completed', mode: 'test', storeId: env.WAFFO_STORE_ID, data: row.data };
   }

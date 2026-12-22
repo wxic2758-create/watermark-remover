@@ -1,0 +1,5 @@
+[
+  { "id": "week", "days": 7, "price": "4.99" },
+  { "id": "month", "days": 30, "price": "9.99" },
+  { "id": "year", "days": 365, "price": "59.99" }
+]
