@@ -246,10 +246,9 @@ async function advancedFlow(browser, config, tag, count) {
         await button(p, "Replace logos in batches").click();
       }
       const month = p.getByRole("radio", { name: /30 days/ });
-      if (await month.count()) {
-        assert(await month.isChecked());
-        await p.getByRole("radio", { name: /7 days/ }).check();
-      }
+      await month.waitFor();
+      assert(await month.isChecked());
+      await p.getByRole("radio", { name: /7 days/ }).check();
       await button(p, "Get 7 days for $4.99 USD").click();
       const link = p.getByRole("link", { name: "Continue to Waffo checkout" });
       await link.waitFor();
@@ -396,7 +395,7 @@ async function multiQueueFlow(browser, config, tag) {
     await capture(p, tag + "-250-offer");
     const checkoutsBefore = payments.checkoutCount;
     const week = p.getByRole("radio", { name: /7 days/ });
-    if (await week.count()) await week.check();
+    await week.check();
     await button(p, "Get 7 days for $4.99 USD").click();
     await p.getByRole("link", { name: "Continue to Waffo checkout" }).waitFor();
     const ref = [...payments.orders.keys()].at(-1);

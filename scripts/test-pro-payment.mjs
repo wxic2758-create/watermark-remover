@@ -176,5 +176,19 @@ try {
   assert.equal((await sendCode(returning, oldEmail)).status, 200);
   assert.equal((await (await verifyCode(returning, test.emails.get(oldEmail))).json()).firstMonth, 'ineligible');
   assert.equal((await attempt(returning)).status, 409);
+  const retryEmail = 'retry@example.com';
+  const retryBuyer = await session();
+  assert.equal((await sendCode(retryBuyer, retryEmail)).status, 200);
+  assert.equal((await verifyCode(retryBuyer, test.emails.get(retryEmail))).status, 200);
+  assert.equal((await attempt(retryBuyer)).status, 200);
+  const abandoned = [...orders.keys()].at(-1);
+  const now = Date.now();
+  const expire = database.prepare('UPDATE pro_orders SET session_expires_at=?,first_hold_until=? WHERE id=?');
+  expire.run(now - 30000, now + 90000, abandoned);
+  assert.equal((await (await request('reconcile', { token: retryBuyer })).json()).state, 'pending');
+  expire.run(now - 121000, now - 1000, abandoned);
+  assert.equal((await (await request('reconcile', { token: retryBuyer })).json()).state, 'closed');
+  assert.equal((await attempt(retryBuyer)).status, 200);
+  assert.notEqual([...orders.keys()].at(-1), abandoned);
   console.log('Passed all three signed payment terms and the 7.99 first purchase, including email verification, history, concurrency, amount, replay, recovery and refund limits.');
 } finally { test.close(); }

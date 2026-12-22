@@ -90,6 +90,22 @@ async function currentStatus(config, token, order) {
   return result;
 }
 
+async function reconcileExpired(config, order) {
+  const now = Date.now();
+  if (order?.state !== 'pending' || !order.session_expires_at || order.session_expires_at > now) return false;
+  const facts = await orderFacts(config, order.id);
+  if (!Array.isArray(facts.onetimeOrders) || !Array.isArray(facts.payments) || facts.payments.length) return false;
+  const [current] = facts.onetimeOrders;
+  // An unused session can expire without an order or an expiry delivery.
+  // Allow Waffo's order view time to settle before releasing an unused quote.
+  const unused = facts.onetimeOrders.length === 0 && now >= order.session_expires_at + 120000;
+  const canceled = facts.onetimeOrders.length === 1 && matches(order, current) && current.status === 'canceled';
+  if (!unused && !canceled) return false;
+  const change = await config.db.prepare(`UPDATE pro_orders SET state='closed',checkout_url=NULL WHERE id=? AND state='pending'`)
+    .bind(order.id).run();
+  return Boolean(change.meta.changes);
+}
+
 async function start(config, token, request) {
   if (!config.sales) return json(403, { error: 'sales_closed' });
   if (!token) return json(409, { error: 'session_required' });
@@ -123,6 +139,9 @@ async function start(config, token, request) {
       await rejectEmail(config, owner, buyer.email_hash);
       return json(409, { error: 'offer_ineligible' });
     }
+    const reserved = await config.db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND first_email_hash=? AND state='pending'`)
+      .bind(config.mode, buyer.email_hash).first();
+    await reconcileExpired(config, reserved);
   }
   // A creating row never exposes a URL. Pending rows may have a payable
   // order and only the provider can establish they are safe to replace.
@@ -303,6 +322,11 @@ export async function pro(request, env) {
       const verified = await verifyCode(config, owner, body.code);
       if (!verified) return json(400, { error: 'invalid_code' });
       if (!await eligibleEmail(config, verified)) await rejectEmail(config, owner, verified.email_hash);
+      else {
+        const reserved = await config.db.prepare(`SELECT * FROM pro_orders WHERE mode=? AND first_email_hash=? AND state='pending'`)
+          .bind(config.mode, verified.email_hash).first();
+        await reconcileExpired(config, reserved);
+      }
       return json(200, await currentStatus(config, token, order));
     }
     if (action === 'recover') {
@@ -320,18 +344,8 @@ export async function pro(request, env) {
     const order = await owned(config, token);
     if (action === 'recovery-code' && ['pending', 'active'].includes(status(config, order).state)) return json(200, { code: token });
     if (action === 'reconcile') {
-      // A closed tab or declined attempt need not produce a payment event.
-      // Only release an existing order when Waffo confirms it was canceled.
-      if (order?.state === 'pending' && order.session_expires_at <= Date.now()) {
-        const facts = await orderFacts(config, order.id);
-        const [current] = facts.onetimeOrders;
-        if (facts.onetimeOrders.length === 1 && !facts.payments.length && matches(order, current) && current.status === 'canceled') {
-          await config.db.prepare(`UPDATE pro_orders SET state='closed',checkout_url=NULL WHERE id=? AND state='pending'`)
-            .bind(order.id).run();
-          return json(200, status(config, await owned(config, token)));
-        }
-      }
-      return json(200, status(config, order));
+      await reconcileExpired(config, order);
+      return json(200, await currentStatus(config, token, await owned(config, token)));
     }
     if (action === 'use') {
       if (status(config, order).state !== 'active') return json(403, { error: 'inactive_pass' });
