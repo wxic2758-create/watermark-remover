@@ -385,6 +385,8 @@ function select(rgba, W, H, z, b, base) {
           mask[i] = 1;
       }
   }
+  if (keep.length === 1 && !mask.solidBadge && n > selected * 1.45)
+    sealRings(rgba, W, H, mask, heat, keep[0]);
   if (mask.solidBadge && keep.length === 1)
     mask.delta = bridge(rgba, W, H, mask);
   if (keep.length && keep[0].r - keep[0].l > W * 0.21) {
@@ -1262,5 +1264,137 @@ function paleLine(model, src, W, H, mask) {
     return;
   }
   for (let i = 0; i < delta.length; i++) delta[i] = -delta[i];
+  mask.delta = delta;
+}
+// In a partial round seal the two arcs should share a center and
+// independently lighten the background in most angular sectors.
+function sealRings(src, W, H, mask, heat, o) {
+  const span = Math.max(o.r - o.l, o.b - o.t);
+  if (
+    span < 80 ||
+    span > 320 ||
+    Math.min(o.r - o.l, o.b - o.t) < 0.72 * span ||
+    o.agree < 700
+  )
+    return;
+  const cx = (o.l + o.r) / 2,
+    cy = (o.t + o.b) / 2;
+  const dirs = Array.from({ length: 96 }, (_, i) => [
+    Math.cos((i * Math.PI) / 48),
+    Math.sin((i * Math.PI) / 48),
+  ]);
+  const sample = (x, y) => {
+    const i = ((y | 0) * W + (x | 0)) * 4;
+    return 0.6 * Math.min(src[i], src[i + 1], src[i + 2]) + 0.4 * src[i + 1];
+  };
+  function support(x, y, r, step = 1) {
+    let total = 0;
+    const gap = Math.max(4, r * 0.059);
+    for (let j = 0; j < dirs.length; j += step) {
+      const [u, v] = dirs[j],
+        X = x + r * u,
+        Y = y + r * v;
+      const m = sample(X, Y),
+        a = sample(X - gap * u, Y - gap * v),
+        b = sample(X + gap * u, Y + gap * v);
+      if (m < 100) continue;
+      total += Math.min(1, Math.max(0, (m - Math.max(a, b) - 5) / 25));
+    }
+    return (total * step) / dirs.length;
+  }
+  const stride = Math.max(2, Math.round(span / 68));
+  let x,
+    y,
+    r,
+    best = 0.37;
+  for (let j = -8; j <= 8; j++)
+    for (let k = -8; k <= 8; k++) {
+      const u = cx + j * stride,
+        v = cy + k * stride;
+      for (let d = Math.round(span * 0.36); d < span * 0.62; d += 2) {
+        if (u < d + 12 || v < d + 12 || u >= W - d - 12 || v >= H - d - 12)
+          continue;
+        const s = support(u, v, d, 3);
+        if (s > best) {
+          x = u;
+          y = v;
+          r = d;
+          best = s;
+        }
+      }
+    }
+  if (!r) return;
+  function fit(X, Y, R, range) {
+    let best = 0,
+      match;
+    for (let j = -range; j <= range; j++)
+      for (let k = -range; k <= range; k++)
+        for (let t = -6; t <= 6; t++) {
+          const score = support(X + j * 0.5, Y + k * 0.5, R + t * 0.5);
+          if (score > best) {
+            best = score;
+            match = { x: X + j * 0.5, y: Y + k * 0.5, r: R + t * 0.5, score };
+          }
+        }
+    return match;
+  }
+  const first = fit(x, y, r, stride + 1);
+  if (!first || first.score < 0.53) return;
+  let next;
+  for (let d = Math.ceil(first.r * 0.69); d < first.r * 1.33; d++) {
+    if (
+      Math.abs(d - first.r) < Math.max(8, 0.094 * first.r) ||
+      d + 13 >= Math.min(first.x, first.y, W - first.x, H - first.y)
+    )
+      continue;
+    const s = support(first.x, first.y, d);
+    if (s > 0.5 && (!next || s > next.score)) next = { score: s, r: d };
+  }
+  if (!next) return;
+  const second = fit(first.x, first.y, next.r, 2);
+  if (!second || Math.abs(second.r - first.r) < 7) return;
+  x = (first.x + second.x) / 2;
+  y = (first.y + second.y) / 2;
+  const rings = [first, second].sort((a, b) => a.r - b.r);
+  for (const ring of rings) {
+    let a = ring.r,
+      b = a;
+    while (ring.r - a < 7 && support(x, y, a - 0.5) > 0.33) a -= 0.5;
+    while (b - ring.r < 7 && support(x, y, b + 0.5) > 0.33) b += 0.5;
+    ring.r = (a + b) / 2;
+    ring.width = (b - a) / 2 + 0.55;
+  }
+  const outer = rings[1].r,
+    inner = rings[0].r,
+    pad = Math.ceil(outer) + 9;
+  if (Math.min(x, y, W - x, H - y) <= pad) return;
+  const proposed = new Uint8Array(W * H),
+    confidence = new Float32Array((W >> 1) * (H >> 1)).fill(-9);
+  let agreed = 0,
+    kept = 0,
+    count = 0,
+    missing = 0;
+  for (let j = Math.floor(y) - pad; j <= y + pad; j++)
+    for (let k = Math.floor(x) - pad; k <= x + pad; k++) {
+      const i = j * W + k,
+        d = Math.hypot(k + 0.5 - x, j + 0.5 - y);
+      const a = Math.min(...rings.map((r) => Math.abs(d - r.r) - r.width));
+      if (a > 1.65 && (d > inner - 4 || !mask[i])) continue;
+      proposed[i] = 1;
+      count++;
+      if (mask[i]) kept++;
+      else if (a < 0) missing++;
+      if (a < 0 && heat[i] > 1) agreed++;
+      const z = (j >> 1) * (W >> 1) + (k >> 1);
+      confidence[z] = Math.max(confidence[z], a < 2 ? 3 - 3 * a : heat[i]);
+    }
+  if (missing < count * 0.045 || agreed < count * 0.11 || kept < count * 0.47)
+    return;
+  const inverse = new Uint8ClampedArray(src.length);
+  for (let i = 0; i < src.length; i++) inverse[i] = 255 - src[i];
+  const delta = liftDark(inverse, W, H, proposed, confidence, true);
+  if (!delta) return;
+  for (let i = 0; i < delta.length; i++) delta[i] = -delta[i];
+  mask.set(proposed);
   mask.delta = delta;
 }

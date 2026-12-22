@@ -105,3 +105,43 @@ function caption(spans, rgb) {
 assert.ok(!caption(7, [255, 255, 255]));
 assert.equal(caption(10, [231, 152, 59]), 2);
 assert.equal(caption(15, [245, 245, 245]), 2);
+
+// Only a second concentric outline justifies completing a broken seal.
+// A single natural arc (wheel, eye, clock) must leave the input unchanged.
+function partialSeal(double) {
+  const side = 360,
+    n = side * side,
+    src = new Uint8ClampedArray(n * 4),
+    mask = new Uint8Array(n),
+    heat = new Float32Array(n).fill(-5);
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const i = y * side + x,
+        d = Math.hypot(x + 0.5 - 180, y + 0.5 - 180);
+      const ring = Math.abs(d - 81) < 2.5 || (double && Math.abs(d - 68) < 2.5);
+      const selected =
+        x < 229 && (Math.abs(d - 81) < 4 || (double && Math.abs(d - 68) < 4));
+      src.fill(ring ? 184 : 106, i * 4, i * 4 + 3);
+      if (selected) {
+        mask[i] = 1;
+        heat[i] = 5;
+      }
+    }
+  const copy = mask.slice();
+  worker.sealRings(src, side, side, mask, heat, {
+    l: 98,
+    r: 246,
+    t: 98,
+    b: 263,
+    agree: 950,
+  });
+  if (!double) assert.deepEqual(mask, copy);
+  else {
+    assert.ok(mask.delta);
+    const p = 180 * side + 260;
+    assert(!copy[p] && mask[p]);
+    assert.ok(Math.abs(src[p * 4] + mask.delta[p * 3] - 106) < 12);
+  }
+}
+partialSeal(false);
+partialSeal(true);
