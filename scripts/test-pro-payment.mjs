@@ -125,5 +125,56 @@ try {
     assert.equal((await status(token)).state, 'revoked');
   }
   assert.equal((await request('checkout', { token: await session(), body: JSON.stringify({ plan: '__proto__' }) })).status, 400);
-  console.log('Passed all three signed payment terms, legacy order migration, amount and order ownership, concurrency, expiry, recovery, refund, privacy and sales gates.');
+  test.enableFirstMonth();
+  const attempt = (token, plan = 'month') => request('checkout', { token, body: JSON.stringify({ plan, firstMonth: true }) });
+  const sendCode = (token, email) => request('offer-send', { token, body: JSON.stringify({ email }) });
+  const verifyCode = (token, code) => request('offer-verify', { token, body: JSON.stringify({ code }) });
+  const email = 'first.buyer+one@gmail.com';
+  const first = await session();
+  const second = await session();
+  assert.equal((await attempt(first)).status, 409);
+  assert.equal((await attempt(first, 'week')).status, 409);
+  assert.equal((await sendCode(first, email)).status, 200);
+  const code = test.emails.get(email);
+  assert.equal((await verifyCode(second, code)).status, 400);
+  assert.equal((await verifyCode(first, code === '00000000' ? '00000001' : '00000000')).status, 400);
+  assert.equal((await (await verifyCode(first, code)).json()).firstMonth, 'eligible');
+  assert.equal((await verifyCode(first, code)).status, 400);
+  const alias = 'firstbuyer+two@gmail.com';
+  assert.equal((await sendCode(second, alias)).status, 200);
+  assert.equal((await (await verifyCode(second, test.emails.get(alias))).json()).firstMonth, 'eligible');
+  const submissions = await Promise.all([attempt(first), attempt(second)]);
+  assert.deepEqual(submissions.map(result => result.status).sort(), [200, 409]);
+  const buyer = submissions[0].ok ? first : second;
+  const [promoRef, promo] = [...orders].at(-1);
+  const pending = await status(buyer);
+  assert.equal(pending.firstMonthOrderPrice, '7.99');
+  assert.equal(pending.passDays, 30);
+  const promoEvent = payment(promoRef);
+  promo.emailOverride = 'unverified@example.com';
+  assert.equal((await send(promoEvent)).status, 409);
+  delete promo.emailOverride;
+  promo.amountOverride = '8.86';
+  assert.equal((await send(promoEvent)).status, 409);
+  delete promo.amountOverride;
+  assert.equal((await send(promoEvent)).status, 200);
+  assert.equal((await send(promoEvent)).status, 200);
+  assert.equal((await status(buyer)).expiresAt,
+    new Date(Date.parse(promoEvent.data.paymentTimestamp) + 720 * 3600000).toISOString());
+  promo.refunded = true;
+  assert.equal((await send({ ...promoEvent, eventType: 'refund.succeeded', eventId: 'REF_FirstMonth',
+    data: { ...promoEvent.data, refundStatus: 'succeeded' } })).status, 200);
+  assert.equal((await status(buyer)).state, 'revoked');
+  assert.equal((await request('use', { token: buyer })).status, 403);
+  assert.equal((await attempt(buyer === first ? second : first)).status, 409);
+  assert.equal((await request('checkout', { token: buyer, body: JSON.stringify({ plan: 'month' }) })).status, 200);
+  assert.equal([...orders].at(-1)[1].body.promotionCode, undefined);
+
+  const oldEmail = 'returning@example.com';
+  test.previousBuyers.add(oldEmail);
+  const returning = await session();
+  assert.equal((await sendCode(returning, oldEmail)).status, 200);
+  assert.equal((await (await verifyCode(returning, test.emails.get(oldEmail))).json()).firstMonth, 'ineligible');
+  assert.equal((await attempt(returning)).status, 409);
+  console.log('Passed all three signed payment terms and the 7.99 first purchase, including email verification, history, concurrency, amount, replay, recovery and refund limits.');
 } finally { test.close(); }

@@ -48,8 +48,9 @@
   cursor: pointer;
 }
 .pro-plan-option:has(input:checked) {
-  border-color: #b7542a;
-  background: #fbefdf;
+  border-color: #983719;
+  box-shadow: inset 0 0 0 1px #983719;
+  background: #fff1e4;
 }
 .pro-plan-option:has(input:focus-visible) {
   outline: 2px solid #135fa4;
@@ -61,8 +62,42 @@
   margin: 0;
   accent-color: #ad4824;
 }
-.pro-plan-option strong {
+.pro-plan-option :is(strong, .pro-plan-recommended) {
   grid-column: 1 / -1;
+}
+.pro-plan-option strong {
+  margin-block: .2rem;
+  font-variant-numeric: tabular-nums;
+}
+.pro-checkout .pro-plan-month {
+  border-color: #ad4824;
+}
+.pro-plan-recommended {
+  color: #873216;
+  font-size: .72rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.pro-buy.button {
+  min-height: 44px;
+  color: #fff;
+  background: #9b3519;
+  border: 1px solid #9b3519;
+}
+.pro-buy.button:hover:not(:disabled) {
+  background: #762812;
+  border-color: #762812;
+}
+.pro-verification {
+  margin-block: .8rem;
+}
+.pro-verification input {
+  border: 1px solid #83746b;
+  border-radius: .55rem;
+  padding-inline: .65rem;
+}
+.first-month-offer del, .pro-plan-option del {
+  color: #6b5549;
 }
 .pro-payment-links a {
   text-decoration: underline;

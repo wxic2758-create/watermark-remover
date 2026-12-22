@@ -19,6 +19,7 @@ export function fixture() {
   const database = new DatabaseSync(':memory:');
   database.exec(readFileSync(new URL('../migrations/0003_pro_orders.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../migrations/0004_pro_pass_days.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../migrations/0005_first_month.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const statement = database.prepare(query);
@@ -43,6 +44,9 @@ export function fixture() {
     WAFFO_PRODUCT_ID_30D: 'PROD_Fixture30', WAFFO_PRODUCT_ID_365D: 'PROD_Fixture365',
     WAFFO_PRIVATE_KEY: privateKey, WAFFO_WEBHOOK_PUBLIC_KEY: publicKey, DB };
   const orders = new Map();
+  const codes = new Map();
+  const emails = new Map();
+  const previousBuyers = new Set();
   const prices = new Map([[env.WAFFO_PRODUCT_ID, '4.99'], [env.WAFFO_PRODUCT_ID_30D, '9.99'], [env.WAFFO_PRODUCT_ID_365D, '59.99']]);
   const baseFetch = globalThis.fetch;
   let checkoutCount = 0;
@@ -60,6 +64,14 @@ export function fixture() {
     assert.equal(options.redirect, 'manual');
     assert(verify('sha256', Buffer.from(`POST\n${parsed.pathname}\n${timestamp}\n${digest}`), publicKey,
       Buffer.from(options.headers['X-Signature'], 'base64')));
+    if (parsed.pathname.endsWith('create-promotion-code')) {
+      assert.equal(body.couponId, env.WAFFO_FIRST_MONTH_COUPON);
+      assert.equal(body.restrictions.perCustomerLimit, 1);
+      assert.equal(body.restrictions.maxRedemptions, 1);
+      const code = `FIRST-${codes.size + 1}`;
+      codes.set(code, body.restrictions.customerEmails[0]);
+      return Response.json({ data: { promotionCode: { status: 'active', code, ...body } } });
+    }
     if (parsed.pathname.endsWith('create-session')) {
       assert(prices.has(body.productId));
       assert.equal(body.priceSnapshot.amount, prices.get(body.productId));
@@ -68,7 +80,11 @@ export function fixture() {
       assert.equal(body.successUrl, origin + '/pricing/?pro=return#pro');
       assert.equal(body.metadata.wmrnOrder, body.orderMerchantExternalId);
       assert.equal(body.metadata.wmrnProduct, body.productId);
-      assert(!/photo|filename|logo|buyerEmail/i.test(JSON.stringify(body)));
+      assert(!/photo|filename|logo/i.test(JSON.stringify(body)));
+      if (body.promotionCode) {
+        assert.equal(codes.get(body.promotionCode), body.buyerEmail);
+        assert.equal(body.productId, env.WAFFO_PRODUCT_ID_30D);
+      } else assert(!body.buyerEmail);
       const sessionId = `cs_${crypto.randomUUID()}`;
       checkoutCount++;
       orders.set(body.orderMerchantExternalId, { body, sessionId });
@@ -84,15 +100,23 @@ export function fixture() {
         ] })) } } });
     }
     assert.equal(body.variables.store, env.WAFFO_STORE_ID);
+    if (body.variables.email) {
+      const history = (email) => previousBuyers.has(email) ? [{ id: 'ORD_Previous' }] : [];
+      return Response.json({ data: { original: history(body.variables.email), normalized: history(body.variables.canonical) } });
+    }
     const order = orders.get(body.variables.ref);
     if (!order?.data) return Response.json({ data: { onetimeOrders: [], payments: [] } });
     const data = order.data;
     const subtotal = prices.get(order.body.productId);
     const priceSnapshot = { currency: 'USD', subtotal, taxAmount: '0.37', total: (Number(subtotal) + 0.37).toFixed(2), discountAmount: '0.00' };
+    const paymentSnapshot = order.body.promotionCode
+      ? { ...priceSnapshot, subtotal: '7.99', total: order.amountOverride ?? '8.36', discountAmount: '2.00', listTotal: priceSnapshot.total }
+      : priceSnapshot;
     return Response.json({ data: { onetimeOrders: [{ id: data.orderId, status: data.orderStatus, currency: 'USD',
+      buyerEmail: order.emailOverride ?? order.body.buyerEmail,
       orderMerchantExternalId: body.variables.ref, metadata: JSON.stringify(order.body.metadata), priceSnapshot }], payments: [{
       id: data.paymentId, orderId: data.orderId, status: 'succeeded', orderMerchantExternalId: body.variables.ref,
-      refundStatus: order.refunded ? 'refunded' : 'none', snapshotAmountDetails: priceSnapshot,
+      refundStatus: order.refunded ? 'refunded' : 'none', snapshotAmountDetails: paymentSnapshot,
     }] } });
   };
   const request = (action, { method = 'POST', token, headers, body, base = origin, config = env } = {}) => worker.fetch(
@@ -101,7 +125,7 @@ export function fixture() {
   function payment(ref) {
     const row = orders.get(ref);
     const serial = String([...orders.keys()].indexOf(ref) + 10000);
-    const total = (Number(prices.get(row.body.productId)) + 0.37).toFixed(2);
+    const total = row.body.promotionCode ? '8.36' : (Number(prices.get(row.body.productId)) + 0.37).toFixed(2);
     row.data ??= { orderId: `ORD_Test${serial}`, paymentId: `PAY_Test${serial}`, orderStatus: 'completed',
       paymentStatus: 'succeeded', currency: 'USD', amount: total, chargedAmount: total, paymentTimestamp: new Date().toISOString(),
       orderMerchantExternalId: ref };
@@ -113,7 +137,12 @@ export function fixture() {
     return request('webhook', { body, headers: { 'X-Waffo-Signature': header ?? `t=${timestamp},v1=${signature}` } });
   }
   const close = () => { globalThis.fetch = baseFetch; database.close(); };
-  return { env, origin, request, payment, send, close, database, orders, get checkoutCount() { return checkoutCount; },
+  return { env, origin, request, payment, send, close, database, orders, emails, previousBuyers,
+    enableFirstMonth() {
+      Object.assign(env, { WMRN_FIRST_MONTH_OPEN: '1', WMRN_FIRST_MONTH_KEY: 's'.repeat(43),
+        WAFFO_FIRST_MONTH_COUPON: 'CPN_Fixture1', PRO_EMAIL: { send(message) { emails.set(message.to, message.text.match(/\b\d{8}\b/)[0]); } } });
+    },
+    get checkoutCount() { return checkoutCount; },
     set wrongStore(value) { wrongStore = value; },
     set unapprovedWebsite(value) { unapprovedWebsite = value; } };
 }

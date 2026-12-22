@@ -3,7 +3,7 @@
 const project = 'prj_3f73311c-626';
 const origin = 'https://watermarkremovernow.com';
 const steps = new Set(['file_selected','page_view','task_start','task_complete','task_error','export','share','download']);
-const studySteps = new Set(['selection_size','free_second_batch','repeat_editor','logo_preview','pro_offer_seen','pro_interest','pro_continue_free','study_export']);
+const studySteps = new Set(['selection_size','free_second_batch','repeat_editor','logo_preview','pro_offer_seen','pro_continue_free','study_export']);
 const blocked = r => r.headers.get('DNT') === '1' || r.headers.get('Sec-GPC') === '1';
 const probe = r => r.headers.get('x-shipsite-probe') === '1';
 const headers = { 'Cache-Control':'private, no-store' };
@@ -35,7 +35,7 @@ function studyProps(name, fields) {
   if (!['file','sample','pricing'].includes(fields.audience)) return null;
   const props = { audience: fields.audience };
   if (name.startsWith('pro_')) {
-    if (!['second_batch','over_limit','batch_logo','pricing'].includes(fields.source) ||
+    if (!['second_batch','over_limit','batch_logo','pricing','editor'].includes(fields.source) ||
         (fields.source === 'pricing') !== (fields.audience === 'pricing')) return null;
     props.source = fields.source;
     props.offer = '7d_499';

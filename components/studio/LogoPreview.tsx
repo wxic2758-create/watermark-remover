@@ -149,7 +149,7 @@ export default function LogoPreview({ base, close, batchLogo, onPreview, initial
       </>}
       <div className="dialog-actions">
         <button className="button subtle" type="button" onClick={close}>Back to result</button>
-        <button className="button dark" type="button" disabled={busy} onClick={() => batchLogo({ logo, placement, authorized })}>Interested in replacing logos in a batch?</button>
+        <button className="button dark" type="button" disabled={busy} onClick={() => batchLogo({ logo, placement, authorized })}>Replace logos in batches</button>
       </div>
     </Modal>
   );

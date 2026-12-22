@@ -1,6 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { checkout, orderFacts, signedEvent } from './waffo.mjs';
+import { cleanEmail, eligibleEmail, emailKey, firstMonthBrowser, firstMonthStatus, priorPayment, rejectEmail, sendCode, verifyCode } from './first-month.mjs';
 import plans from '../lib/pro-plans.json' with { type: 'json' };
+import firstMonth from '../lib/first-month.json' with { type: 'json' };
 
 const ROOT = '/api/_site/pro/';
 const LIVE = 'https://watermarkremovernow.com';
@@ -26,6 +28,10 @@ function configuration(env, origin) {
   if (new Set(catalog.map((plan) => plan.product)).size !== catalog.length) return null;
   return { origin, mode, merchant: env.WAFFO_MERCHANT_ID, store: env.WAFFO_STORE_ID,
     catalog, privateKey: env.WAFFO_PRIVATE_KEY, publicKey: env.WAFFO_WEBHOOK_PUBLIC_KEY,
+    firstMonthKey: keyFormat.test(env.WMRN_FIRST_MONTH_KEY ?? '') ? env.WMRN_FIRST_MONTH_KEY : null,
+    firstMonthCoupon: tagged(env.WAFFO_FIRST_MONTH_COUPON, 'CPN') ? env.WAFFO_FIRST_MONTH_COUPON : null,
+    email: env.PRO_EMAIL,
+    firstMonthOpen: env.WMRN_FIRST_MONTH_OPEN === '1' && catalog.some((plan) => plan.id === 'month'),
     sales: env.WMRN_PRO_SALES_OPEN === '1', db: env.DB };
 }
 
@@ -69,20 +75,34 @@ function status(config, order) {
   return { available: config.sales, mode: config.mode, state,
     plans: config.catalog.map((plan) => plan.id),
     ...(order ? { passDays: order.pass_days ?? 7 } : {}),
+    ...(order?.first_price_cents ? { firstMonthOrderPrice: (order.first_price_cents / 100).toFixed(2) } : {}),
     ...(state === 'active' ? { expiresAt: new Date(order.expires_at).toISOString() } : {}),
     ...(state === 'pending' && order.checkout_url && order.session_expires_at > Date.now()
       ? { checkoutUrl: order.checkout_url } : {}),
   };
 }
 
+async function currentStatus(config, token, order) {
+  const result = status(config, order);
+  if (config.sales && config.firstMonthOpen && config.firstMonthCoupon && config.firstMonthKey && config.email) {
+    result.firstMonth = await firstMonthStatus(config, token ? hash(token) : null, order);
+  }
+  return result;
+}
+
 async function start(config, token, request) {
   if (!config.sales) return json(403, { error: 'sales_closed' });
   if (!token) return json(409, { error: 'session_required' });
   let choice = 'week';
+  let promotion = false;
   if (request.body) {
     try {
       const input = await bytes(request, 256);
-      if (input.length) choice = JSON.parse(new TextDecoder().decode(input)).plan;
+      if (input.length) {
+        const data = JSON.parse(new TextDecoder().decode(input));
+        choice = data.plan;
+        promotion = data.firstMonth === true;
+      }
     }
     catch { return json(400, { error: 'invalid_plan' }); }
   }
@@ -90,6 +110,20 @@ async function start(config, token, request) {
   if (!plan) return json(400, { error: 'invalid_plan' });
   const now = Date.now();
   const owner = hash(token);
+  let buyer;
+  if (promotion) {
+    if (!config.firstMonthOpen || !config.firstMonthCoupon || !config.firstMonthKey || !config.email || choice !== 'month') {
+      return json(409, { error: 'offer_unavailable' });
+    }
+    const existing = await owned(config, token);
+    if (['pending', 'active'].includes(status(config, existing).state)) return json(200, await currentStatus(config, token, existing));
+    buyer = await firstMonthBrowser(config, owner);
+    if (!buyer || buyer.rejected || await priorPayment(config, owner)) return json(409, { error: 'offer_ineligible' });
+    if (!await eligibleEmail(config, buyer)) {
+      await rejectEmail(config, owner, buyer.email_hash);
+      return json(409, { error: 'offer_ineligible' });
+    }
+  }
   // A creating row never exposes a URL. Pending rows may have a payable
   // order and only the provider can establish they are safe to replace.
   const closeOrExpire = config.db.prepare(`UPDATE pro_orders
@@ -97,20 +131,32 @@ async function start(config, token, request) {
     WHERE mode=? AND owner_hash=? AND ((state='paid' AND expires_at<=?) OR (state='creating' AND created_at<?))`)
     .bind(config.mode, owner, now, now - 60000);
   const id = `wmrn_${crypto.randomUUID()}`;
-  const reserve = config.db.prepare(`INSERT OR IGNORE INTO pro_orders
+  const hold = now + 12 * 60000;
+  // Expired Waffo codes stay reserved until they can no longer be used outside the hosted session.
+  const reserve = buyer ? config.db.prepare(`INSERT OR IGNORE INTO pro_orders
+    (id,owner_hash,mode,store_id,product_id,created_at,pass_days,first_email_hash,first_hold_until,first_price_cents,state)
+    SELECT ?,?,?,?,?,?,?,?,?,?,'creating'
+    WHERE NOT EXISTS (SELECT 1 FROM pro_orders WHERE mode=? AND first_email_hash=? AND first_hold_until>?)
+      AND NOT EXISTS (SELECT 1 FROM pro_orders WHERE mode=? AND owner_hash=? AND (paid_at IS NOT NULL OR state='revoked'))`)
+    .bind(id, owner, config.mode, config.store, plan.product, now, plan.days, buyer.email_hash, hold, cents(firstMonth.price), config.mode, buyer.email_hash, now, config.mode, owner)
+    : config.db.prepare(`INSERT OR IGNORE INTO pro_orders
     (id,owner_hash,mode,store_id,product_id,created_at,pass_days,state) VALUES (?,?,?,?,?,?,?,'creating')`)
     .bind(id, owner, config.mode, config.store, plan.product, now, plan.days);
   const [, inserted] = await config.db.batch([closeOrExpire, reserve]);
-  if (!inserted.meta.changes) return json(200, status(config, await owned(config, token)));
+  if (!inserted.meta.changes) {
+    const existing = await owned(config, token);
+    if (buyer && !['pending', 'active'].includes(status(config, existing).state)) return json(409, { error: 'offer_reserved' });
+    return json(200, await currentStatus(config, token, existing));
+  }
   try {
-    const session = await checkout(config, { id, product_id: plan.product }, plan.price);
+    const session = await checkout(config, { id, product_id: plan.product, first_hold_until: hold }, plan.price, buyer?.email);
     await config.db.prepare(`UPDATE pro_orders SET state='pending', session_id=?, checkout_url=?, session_expires_at=?
       WHERE id=? AND state='creating'`).bind(session.sessionId, session.url, session.expires, id).run();
   } catch (error) {
     await config.db.prepare(`UPDATE pro_orders SET state='closed' WHERE id=? AND state='creating'`).bind(id).run();
     throw error;
   }
-  return json(200, status(config, await owned(config, token)));
+  return json(200, await currentStatus(config, token, await owned(config, token)));
 }
 
 function cents(value) {
@@ -122,6 +168,22 @@ function cents(value) {
 function validPrice(price, subtotal) {
   const tax = cents(price?.taxAmount);
   return price?.currency === 'USD' && cents(price.subtotal) === subtotal && tax >= 0 && cents(price.total) === subtotal + tax;
+}
+
+function validPayment(order, current, payment, subtotal, config) {
+  const amount = payment.snapshotAmountDetails;
+  if (!validPrice(current.priceSnapshot, subtotal)) return false;
+  if (!order.first_email_hash) {
+    return validPrice(amount, subtotal) && cents(amount.discountAmount) === 0 &&
+      cents(amount.total) === cents(current.priceSnapshot.total);
+  }
+  const email = cleanEmail(current.buyerEmail);
+  const tax = cents(amount?.taxAmount);
+  const total = cents(amount?.total);
+  const listTotal = cents(amount?.listTotal);
+  return Boolean(config.firstMonthKey && email && emailKey(config, email) === order.first_email_hash &&
+    amount?.currency === 'USD' && tax >= 0 && Number.isInteger(order.first_price_cents) && order.first_price_cents + tax === total &&
+    listTotal === cents(current.priceSnapshot.total) && listTotal - total === cents(amount.discountAmount));
 }
 
 function matches(order, providerOrder) {
@@ -172,9 +234,7 @@ async function webhook(request, config) {
     if (!matches(order, current) || current.status !== 'completed' || current.currency !== 'USD' ||
         !tagged(data.orderId, 'ORD') || !tagged(data.paymentId, 'PAY') || data.orderId !== current.id ||
         data.paymentId !== payment.id || payment.orderId !== current.id || payment.orderMerchantExternalId !== order.id ||
-        payment.status !== 'succeeded' || data.currency !== 'USD' || !validPrice(current.priceSnapshot, subtotal) ||
-        !validPrice(payment.snapshotAmountDetails, subtotal) || cents(payment.snapshotAmountDetails.discountAmount) !== 0 ||
-        cents(payment.snapshotAmountDetails.total) !== cents(current.priceSnapshot.total) ||
+        payment.status !== 'succeeded' || data.currency !== 'USD' || !validPayment(order, current, payment, subtotal, config) ||
         (order.provider_payment_id && order.provider_payment_id !== payment.id)) {
       return json(409, { error: 'order_mismatch' });
     }
@@ -215,12 +275,36 @@ export async function pro(request, env) {
   }
   try {
     const token = cookie(request);
-    if (action === 'status' && request.method === 'GET') return json(200, status(config, await owned(config, token)));
+    if (action === 'status' && request.method === 'GET') return json(200, await currentStatus(config, token, await owned(config, token)));
     if (request.method !== 'POST') return json(405, { error: 'method' });
     if (action === 'webhook') return await webhook(request, config);
     if (request.headers.get('origin') !== config.origin) return json(403, { error: 'origin' });
     if (action === 'session' && config.sales) return json(200, { ok: true }, token ?? secret());
     if (action === 'checkout') return await start(config, token, request);
+    if (action === 'offer-send' || action === 'offer-verify') {
+      if (!config.sales || !config.firstMonthOpen || !config.firstMonthCoupon || !config.firstMonthKey || !config.email || !token) {
+        return json(409, { error: 'offer_unavailable' });
+      }
+      const owner = hash(token);
+      const order = await owned(config, token);
+      if (['pending', 'active'].includes(status(config, order).state) || await priorPayment(config, owner)) {
+        return json(409, { error: 'offer_ineligible' });
+      }
+      let body;
+      try { body = JSON.parse(new TextDecoder().decode(await bytes(request, 256))); }
+      catch { return json(400, { error: 'invalid_input' }); }
+      if (action === 'offer-send') {
+        const email = cleanEmail(body?.email);
+        if (!email) return json(400, { error: 'invalid_email' });
+        const sent = await sendCode(config, owner, email, request.headers.get('CF-Connecting-IP') ?? '');
+        return sent ? json(200, { ok: true }) : json(429, { error: 'verification_limit' });
+      }
+      if (typeof body?.code !== 'string' || !/^\d{8}$/.test(body.code)) return json(400, { error: 'invalid_code' });
+      const verified = await verifyCode(config, owner, body.code);
+      if (!verified) return json(400, { error: 'invalid_code' });
+      if (!await eligibleEmail(config, verified)) await rejectEmail(config, owner, verified.email_hash);
+      return json(200, await currentStatus(config, token, order));
+    }
     if (action === 'recover') {
       let code;
       try { code = JSON.parse(new TextDecoder().decode(await bytes(request, 256))).code; }

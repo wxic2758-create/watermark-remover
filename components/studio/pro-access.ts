@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import plans from "@/lib/pro-plans.json";
+import firstMonth from "@/lib/first-month.json";
 import type { Logo, Placement } from "./logo";
 
 export type ProStatus = {
@@ -10,9 +11,14 @@ export type ProStatus = {
   checkoutUrl?: string;
   plans?: string[];
   passDays?: number;
+  firstMonth?: "verify" | "eligible" | "ineligible";
+  firstMonthOrderPrice?: string;
 };
 
 export const proPlans = plans;
+export { firstMonth };
+
+export class ProError extends Error {}
 
 export type LogoDraft = { shotId: number; logo?: Logo; placement: Placement; authorized: boolean };
 
@@ -25,7 +31,10 @@ export const ProJob = createContext<{
 
 export async function proRequest<T = ProStatus>(action: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/_site/pro/${action}`, { cache: "no-store", redirect: "error", ...init });
-  if (!response.ok) throw new Error("Pro request failed");
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null);
+    throw new ProError(typeof problem?.error === "string" ? problem.error : "unavailable");
+  }
   return response.json();
 }
 

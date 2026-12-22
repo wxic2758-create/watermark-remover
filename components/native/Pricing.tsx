@@ -38,7 +38,7 @@ export default function Pricing(props: NativeRouteProps) {
         </section>
         <section className="plan-card featured-plan" aria-labelledby="pro-plan">
           <h2 id="pro-plan">Pro</h2>
-          <p className="plan-price">$4.99 <span>USD and up</span></p>
+          <p className="plan-price">$9.99 <span>USD regular price for 30 days</span></p>
           <p className="plan-note">7-, 30- and 365-day passes. One payment. No automatic renewal.</p>
           <ul className="plan-benefits">
             <li><Check />Up to 100 photos per queue, with as many queues as you need while your pass is active</li>

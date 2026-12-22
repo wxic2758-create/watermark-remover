@@ -1,9 +1,9 @@
 let viewed = false;
 type Step = 'file_selected'|'page_view'|'task_start'|'task_complete'|'task_error'|'share'|'download'|'export'|StudyStep;
 type Props = Record<string,string | boolean | number>;
-type StudyStep = 'selection_size'|'free_second_batch'|'repeat_editor'|'logo_preview'|'pro_offer_seen'|'pro_interest'|'pro_continue_free'|'study_export';
+type StudyStep = 'selection_size'|'free_second_batch'|'repeat_editor'|'logo_preview'|'pro_offer_seen'|'pro_continue_free'|'study_export';
 export type Audience = 'file' | 'sample' | 'pricing';
-export type OfferSource = 'second_batch' | 'over_limit' | 'batch_logo' | 'pricing';
+export type OfferSource = 'second_batch' | 'over_limit' | 'batch_logo' | 'pricing' | 'editor';
 
 export function studyAllowed() {
   try {

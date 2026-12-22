@@ -13,7 +13,6 @@
 .plan-benefits li{display:flex;align-items:flex-start;gap:9px}
 .plan-benefits svg{flex:0 0 17px;width:17px;height:17px;margin-top:4px;color:#a3340f}
 .plan-action{margin-top:auto}
-.pro-coming-soon{color:#883416;font-size:.9rem;font-weight:750;margin:0 0 6px}
 .plan-example,.plan-details{margin-top:27px;border-radius:18px;border:1px solid #ded6ca;padding:clamp(16px,3vw,24px);background:#f1ede5}
 .plan-example{display:flex;gap:13px;align-items:flex-start}.plan-example svg{flex:0 0 23px;color:#963d1b}
 .plan-example p,.plan-details p{margin:.5rem 0 0}

@@ -139,14 +139,14 @@ async function freeFlow(browser, config, tag, extra) {
     await capture(p, tag + "-logo");
     await button(p, "Remove new logo").click();
     assert.equal(await p.getByAltText("New logo").count(), 0);
-    await button(p, "Interested in replacing logos in a batch?").click();
-    await button(p, "I’m interested in Pro").click();
+    await button(p, "Replace logos in batches").click();
+    await p.getByText("Pro checkout is unavailable right now.", { exact: false }).waitFor();
     await button(p, "Close").click();
     await dimensions(await download(p, "Download"));
     await p.getByRole("banner").getByRole("link", { name: "Pricing" }).click();
     await p.getByRole("heading", { name: "Photo editor pricing" }).waitFor();
     await capture(p, tag + "-pricing");
-    await button(p, "I’m interested in Pro").click();
+    await p.getByText("Pro checkout is unavailable right now.", { exact: false }).waitFor();
     await start();
     await p.locator("#photo").setInputFiles([files(1)[0]]);
     await button(p, "Preview replacement logo").waitFor();
@@ -214,7 +214,7 @@ async function freeFlow(browser, config, tag, extra) {
       assert.equal(requests.filter((e) => e.name === "selection_size").length, before);
     }
     const names = requests.map(({ name }) => name);
-    for (const event of ["selection_size", "free_second_batch", "repeat_editor", "logo_preview", "pro_offer_seen", "pro_interest", "pro_continue_free", "study_export"])
+    for (const event of ["selection_size", "free_second_batch", "repeat_editor", "logo_preview", "pro_offer_seen", "pro_continue_free", "study_export"])
       assert.ok(names.includes(event), `${tag}: ${event}`);
     assert.equal(requests.filter((e) => e.name === "pro_offer_seen" && e.props.source === "over_limit").length, 1);
     assert.deepEqual(errors, []);
@@ -243,9 +243,14 @@ async function advancedFlow(browser, config, tag, count) {
         await p.locator('dialog input[type="file"]').setInputFiles({ name: "mylogo.png", mimeType: "image/png", buffer: logo });
         await p.getByAltText("New logo").waitFor();
         await p.getByRole("slider", { name: /Opacity/ }).fill("60");
-        await button(p, "Interested in replacing logos in a batch?").click();
+        await button(p, "Replace logos in batches").click();
       }
-      await button(p, "Buy Pro for $4.99").click();
+      const month = p.getByRole("radio", { name: /30 days/ });
+      if (await month.count()) {
+        assert(await month.isChecked());
+        await p.getByRole("radio", { name: /7 days/ }).check();
+      }
+      await button(p, "Get 7 days for $4.99 USD").click();
       const link = p.getByRole("link", { name: "Continue to Waffo checkout" });
       await link.waitFor();
       await capture(p, tag + "-checkout");
@@ -390,7 +395,9 @@ async function multiQueueFlow(browser, config, tag) {
     assert.match(await offer.innerText(), /3 queues/);
     await capture(p, tag + "-250-offer");
     const checkoutsBefore = payments.checkoutCount;
-    await button(p, "Buy Pro for $4.99").click();
+    const week = p.getByRole("radio", { name: /7 days/ });
+    if (await week.count()) await week.check();
+    await button(p, "Get 7 days for $4.99 USD").click();
     await p.getByRole("link", { name: "Continue to Waffo checkout" }).waitFor();
     const ref = [...payments.orders.keys()].at(-1);
     assert.equal((await payments.send(payments.payment(ref))).status, 200);

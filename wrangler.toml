@@ -79,3 +79,11 @@ database_id = "a4956e89-889d-4e86-bdf2-ecf66050c5fe"
 binding = "DB"
 database_name = "photo-repair-3f73311c-preview"
 database_id = "e544e2b4-ec17-4424-92a1-1a2f078edc64"
+
+[[env.preview.send_email]]
+name = "PRO_EMAIL"
+allowed_sender_addresses = ["pro@verify.watermarkremovernow.com"]
+
+[[env.production.send_email]]
+name = "PRO_EMAIL"
+allowed_sender_addresses = ["pro@verify.watermarkremovernow.com"]
