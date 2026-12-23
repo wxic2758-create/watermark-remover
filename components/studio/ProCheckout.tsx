@@ -6,7 +6,7 @@ import { firstMonth, passExpiry, proPlans, ProError, ProJob, proRequest, type Pr
 import ProRestore from "./ProRestore";
 import PricingCards from "./PricingCards";
 
-export default function ProCheckout({ fallback, close, embedded = false, initialOffer = false, restoreOnly = false, pricing = false, onStatus }: {
+export default function ProCheckout({ fallback, close, embedded = false, initialOffer = false, restoreOnly = false, pricing = false, onStatus, editorOffer }: {
   fallback: ReactNode;
   close?: () => void;
   embedded?: boolean;
@@ -14,6 +14,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
   restoreOnly?: boolean;
   pricing?: boolean;
   onStatus?: (next: ProStatus) => void;
+  editorOffer?: { free: ReactNode; compare: ReactNode };
 }) {
   const job = useContext(ProJob);
   const [state, setStatus] = useState<ProStatus>();
@@ -30,6 +31,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
   const [verificationNotice, setVerificationNotice] = useState("");
   const choiceGroup = useId();
   const pricingAction = useRef<HTMLElement>(null);
+  const restoreButton = useRef<HTMLButtonElement>(null);
   const phase = state?.state;
   const enabledPlans = state?.plans;
   const availablePlans = enabledPlans ? proPlans.filter((plan) => enabledPlans.includes(plan.id)) : proPlans.slice(0, 1);
@@ -148,10 +150,11 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
     {statusFailed && <p role="status">Pro status is temporarily unavailable. <button type="button" className="button subtle"
       onClick={() => void refresh().catch(() => setStatusFailed(true))}>Retry</button></p>}
   </>;
-  if (!state) return statusFailed
+  const editorFooter = editorOffer && <>{editorOffer.free}<div className="upgrade-links">{editorOffer.compare}</div></>;
+  if (!state) return <>{statusFailed
     ? <div><p role="status">Pro status is temporarily unavailable. The free editor is available.</p><button type="button" className="button subtle" onClick={() => void refresh().catch(() => setStatusFailed(true))}>Retry</button></div>
-    : <p role="status">Checking Pro availability…</p>;
-  if (!state.mode) return pricing ? <><PricingCards />{fallback}</> : fallback;
+    : <p role="status">Checking Pro availability…</p>}{editorFooter}</>;
+  if (!state.mode) return pricing ? <><PricingCards />{fallback}</> : <>{fallback}{editorFooter}</>;
   const active = phase === "active";
   const restorePanel = (recovery || restoreOnly) && !active && <ProRestore available={state.restoreAvailable === true}
       done={(next) => { setRestored(true); update(next); showRecovery(false); }}
@@ -160,9 +163,10 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
         else {
           if (!close && location.hash === "#restore-pro") history.replaceState(history.state, "", "#pro");
           showRecovery(false);
+          if (editorOffer) requestAnimationFrame(() => restoreButton.current?.focus());
         }
       }} />;
-  if (!pricing && restorePanel) return <div className="pro-checkout">{restorePanel}</div>;
+  if (!pricing && restorePanel) return <div className="pro-checkout">{restorePanel}{editorFooter}</div>;
   const pendingPlan = proPlans.find((option) => option.days === state.passDays) ?? proPlans[0];
   const pendingPrice = state.firstMonthOrderPrice ?? pendingPlan.price;
   const statusMessages = <>
@@ -225,6 +229,51 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
       </section>}
     </div>;
   }
+  const choosePlan = (id: string) => {
+    selectPlan(id);
+    setVerification(undefined);
+    setNotice("");
+  };
+  const canChoosePlan = state.available && !active && phase !== "pending" && !verificationForm;
+  if (editorOffer) return <div className="pro-checkout" data-clarity-mask="true">
+    {!state.available && phase === "none" && fallback}
+    {state.mode === "test" && <p className="upgrade-test">Test checkout</p>}
+    {statusMessages}
+    {canChoosePlan && <>
+      <fieldset className="upgrade-plans" disabled={busy}>
+        <legend className="visually-hidden">Choose a Pro pass</legend>
+        {[...availablePlans.filter((option) => option.id !== "week"), ...availablePlans.filter((option) => option.id === "week")].map((option) => {
+          const week = option.id === "week";
+          return <label className={week ? "upgrade-option upgrade-week" : "upgrade-option"} key={option.id}>
+            <span className="upgrade-option-title">
+              <input type="radio" name={choiceGroup} checked={plan.id === option.id} onChange={() => choosePlan(option.id)} />
+              <span>{option.days} days</span>
+            </span>
+            {option.id === "year" ? <>
+              <span className="upgrade-option-price">≈ ${Math.round(Number(option.price) / 12)}<small>/month</small></span>
+              <strong className="upgrade-option-detail">${option.price} USD paid once</strong>
+            </> : <>
+              <span className="upgrade-option-price">${option.id === "month" && discountAvailable ? firstMonth.price : option.price}<small> USD</small></span>
+              {option.id === "month" && <span className="upgrade-recommended">Recommended</span>}
+            </>}
+          </label>;
+        })}
+      </fieldset>
+      <p className="upgrade-terms">One-time payment · No automatic renewal</p>
+    </>}
+    {verificationForm}
+    {verificationForm && <button type="button" className="button subtle" disabled={busy}
+      onClick={() => setVerification(undefined)}>Back to passes</button>}
+    {discounted && verificationNotice && <p role="status">{verificationNotice}</p>}
+    <div className="dialog-actions upgrade-actions">{actions}</div>
+    {notice && <p role="alert">{notice}</p>}
+    {editorOffer.free}
+    <div className="upgrade-links">
+      {!active && <button className="text-link" type="button" ref={restoreButton} onClick={() => showRecovery(true)}>Restore Pro</button>}
+      {editorOffer.compare}
+    </div>
+    <p className="pro-payment-links"><a href="/terms/#pro-terms">Purchase terms</a> · <a href="/privacy/#pro-privacy">Payment privacy</a> · <a href="/contact/#payment-support">Payment help</a></p>
+  </div>;
   return <div className="pro-checkout" data-clarity-mask="true">
     {!state.available && phase === "none" && fallback}
     {(!embedded || state.mode === "test" || restoreOnly) && <h2>{restoreOnly ? "Restore Pro" : state.mode === "test" ? "Pro · Test checkout" : "Pro passes"}</h2>}
@@ -236,7 +285,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
       <legend>Choose a Pro pass</legend>
       <div className="pro-plan-options">
         {availablePlans.map((option) => <label className={`pro-plan-option ${option.id === "month" ? "pro-plan-month" : ""}`} key={option.id}>
-          <input type="radio" name={choiceGroup} checked={plan.id === option.id} onChange={() => { selectPlan(option.id); setVerification(undefined); setNotice(""); }} />
+          <input type="radio" name={choiceGroup} checked={plan.id === option.id} onChange={() => choosePlan(option.id)} />
           <span>{option.days} days</span>
           <strong>{option.id === "month" && discountAvailable
             ? <><del>${option.price}</del> ${firstMonth.price} USD</> : `$${option.price} USD`}</strong>

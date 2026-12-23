@@ -6,18 +6,33 @@ export function Modal({
   close,
   children,
   styleName = "",
+  fitVisualViewport = false,
 }: {
   label: string;
   close: () => void;
   children: ReactNode;
   styleName?: string;
+  fitVisualViewport?: boolean;
 }) {
   const el = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = el.current!;
+    const viewport = fitVisualViewport ? window.visualViewport : null;
+    const fit = () => {
+      if (!viewport) return;
+      node.style.setProperty("--dialog-viewport-height", `${viewport.height}px`);
+      node.style.setProperty("--dialog-viewport-top", `${viewport.offsetTop}px`);
+    };
+    fit();
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
     node.showModal();
-    return () => node.close();
-  }, []);
+    return () => {
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      node.close();
+    };
+  }, [fitVisualViewport]);
   return (
     <dialog
       className={"modal " + styleName}

@@ -1,10 +1,11 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from "react";
 import { sizeBand, study, type Audience, type OfferSource } from "@/lib/conversion";
 import { Modal } from "./Modal";
 import PricingCards from "./PricingCards";
-import { firstMonth as discount, type ProStatus } from "./pro-access";
+import { editorUpgradeStyles } from "./editor-upgrade-styles";
+import { firstMonth as discount, proPlans, type ProStatus } from "./pro-access";
 
 const Checkout = process.env.NEXT_PUBLIC_PRO_CHECKOUT === "1" ? lazy(() => import("./ProCheckout")) : null;
 const seen = new Set<string>();
@@ -36,6 +37,13 @@ function showOnce() {
   return true;
 }
 
+function UpgradeModal({ children, styleName = "", ...props }: ComponentProps<typeof Modal>) {
+  return <Modal {...props} styleName={`batch-offer editor-upgrade ${styleName}`} fitVisualViewport>
+    <style>{editorUpgradeStyles}</style>
+    {children}
+  </Modal>;
+}
+
 export default function ProOffer(props: OfferProps & { close: () => void; general?: boolean; restoreOnly?: boolean }) {
   const [firstMonth, setFirstMonth] = useState(false);
   const status = useRef<ProStatus | undefined>(undefined);
@@ -47,27 +55,33 @@ export default function ProOffer(props: OfferProps & { close: () => void; genera
     } else props.close();
   }
 
-  if (props.restoreOnly && Checkout) return <Modal label="Restore Pro" close={props.close} styleName="batch-offer">
+  if (props.restoreOnly && Checkout) return <UpgradeModal label="Restore Pro" close={props.close}>
     <Suspense fallback={<p role="status">Checking Pro availability…</p>}>
       <Checkout fallback={unavailable} embedded close={props.close} restoreOnly />
     </Suspense>
-  </Modal>;
+  </UpgradeModal>;
 
-  if (firstMonth && Checkout) return <Modal key="first-month" label="First-purchase offer" close={props.close} styleName="batch-offer first-month-offer">
-    <h2>{discount.percent}% off your first 30 days</h2>
-    <p><del>$9.99</del> <strong>${discount.price} USD</strong> for 30 days on your first Pro purchase. Save ${discount.savings}. One payment, no automatic renewal.</p>
-    <Suspense fallback={<p role="status">Checking Pro availability…</p>}>
-      <Checkout fallback={unavailable} embedded close={props.close} initialOffer onStatus={(next) => { status.current = next; }} />
-    </Suspense>
-    <div className="dialog-actions offer-choices">
-      <button type="button" className="button subtle" onClick={props.close}>Continue free</button>
-      <a href="/pricing/?offer=first-month#pro" target="_blank" rel="noopener" className="text-link">View pricing <span className="visually-hidden">(opens in a new tab)</span></a>
-    </div>
-  </Modal>;
+  if (firstMonth && Checkout) {
+    const editorOffer = {
+      free: <div className="upgrade-free"><button type="button" className="button subtle" onClick={props.close}>Continue free</button></div>,
+      compare: <a href="/pricing/?offer=first-month#pro" target="_blank" rel="noopener" className="text-link">View pricing <span className="visually-hidden">(opens in a new tab)</span></a>,
+    };
+    return <UpgradeModal key="first-month" label="First-purchase offer" close={props.close} styleName="first-month-offer">
+      <div className="pro-offer-content">
+        <h2>{discount.percent}% off your first 30 days</h2>
+        <p><del>${proPlans.find((plan) => plan.id === "month")?.price}</del> <strong>${discount.price} USD</strong> once. Verify your email to qualify.</p>
+        <div className="pro-offer-cta">
+          <Suspense fallback={<><p role="status">Checking Pro availability…</p>{editorOffer.free}</>}>
+            <Checkout fallback={unavailable} embedded close={props.close} initialOffer editorOffer={editorOffer} />
+          </Suspense>
+        </div>
+      </div>
+    </UpgradeModal>;
+  }
 
-  return <Modal key="upgrade" label={props.selected ? "Your batch options" : props.general ? "Pro passes" : "Pro batch editing"} close={dismiss} styleName="batch-offer">
+  return <UpgradeModal key="upgrade" label={props.selected ? "Your batch options" : props.general ? "Pro passes" : "Pro batch editing"} close={dismiss}>
     <Offer {...props} onStatus={(next) => { status.current = next; }} />
-  </Modal>;
+  </UpgradeModal>;
 }
 
 export function PricingOffer() {
@@ -95,25 +109,28 @@ function Offer({ source, audience, selected, close, general, onStatus }: OfferPr
     observer.observe(element);
     return () => observer.disconnect();
   }, [key, selected]);
+  const editorOffer = close && {
+    free: <div className="upgrade-free">
+      <button type="button" className="button subtle" onClick={() => { record("pro_offer_seen"); record("pro_continue_free"); close(); }}>
+        Continue free{selected ? " in batches" : ""}
+      </button>
+      {selected && <span>{freeBatches} batches · up to 12 photos each</span>}
+    </div>,
+    compare: <a href="/pricing/" target="_blank" rel="noopener" className="text-link">Compare plans <span className="visually-hidden">(opens in a new tab)</span></a>,
+  };
+  const unavailableEditor = <>{unavailable}{editorOffer?.free}<div className="upgrade-links">{editorOffer?.compare}</div></>;
   return <div className="pro-offer-content">
     {selected ? <>
       <h2>{selected} photos selected</h2>
-      <dl className="batch-options">
-        <div><dt>Free</dt><dd>{freeBatches} batches</dd><dd>Up to 12 photos each</dd></div>
-        <div><dt>Pro</dt><dd>{proBatches === 1 ? "1 queue" : `${proBatches} queues`}</dd><dd>Up to 100 photos each</dd></div>
-      </dl>
-      <p>{proBatches === 1 ? `Queue all ${selected} photos together. Save templates, review flagged results and replace logos in groups.` : "Choose the editor’s next group after exporting and clearing the current queue. Templates, flagged-result review and batch logo replacement work in each queue."}</p>
-    </> : !pricing && !general && <><h2>Replace logos in batches</h2><p>Review a replacement on one photo, then apply it to a group.</p></>}
-    {general && <h2>Pro passes</h2>}
-    {!pricing && <p>One payment covers repeated queues during your pass. No automatic renewal.</p>}
+      <p>{proBatches === 1 ? `Edit all ${selected} photos in 1 queue with Pro.` : `Edit in ${proBatches} queues with Pro, up to 100 photos each.`}</p>
+    </> : !pricing && <>
+      <h2>{general ? "Pro passes" : "Replace logos in batches"}</h2>
+      <p>{general ? "Edit up to 100 photos per queue with Pro." : "Preview a logo replacement, then apply it to a group."}</p>
+    </>}
     <div ref={panel} className="pro-offer-cta">
-      {Checkout ? <Suspense fallback={pricing ? <PricingCards /> : <p role="status">Checking Pro availability…</p>}>
-        <Checkout fallback={unavailable} embedded close={close} pricing={pricing} onStatus={onStatus} />
-      </Suspense> : pricing ? <><PricingCards />{unavailable}</> : unavailable}
+      {Checkout ? <Suspense fallback={pricing ? <PricingCards /> : <><p role="status">Checking Pro availability…</p>{editorOffer?.free}</>}>
+        <Checkout fallback={unavailable} embedded close={close} pricing={pricing} onStatus={onStatus} editorOffer={editorOffer} />
+      </Suspense> : pricing ? <><PricingCards />{unavailable}</> : unavailableEditor}
     </div>
-    {close && <div className="dialog-actions offer-choices">
-      <button type="button" className="button subtle" onClick={() => { record("pro_offer_seen"); record("pro_continue_free"); close(); }}>Continue free{selected ? " in batches" : ""}</button>
-      <a href="/pricing/" target="_blank" rel="noopener" className="text-link">Compare plans <span className="visually-hidden">(opens in a new tab)</span></a>
-    </div>}
   </div>;
 }
