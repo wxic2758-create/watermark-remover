@@ -42,6 +42,8 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
   const fullScreen = route.path === "/" || route.path === "/spot-the-stamp/" || route.path === "/pricing/";
   const guide = /^\/(batch-watermark-remover|remove-date-stamp|repair-lab)\/$/.test(route.path);
   const isLab = route.path === "/repair-lab/";
+  const isGuidesDoc = route.path === "/guides/" || route.path.startsWith("/guides/");
+  const isGuideArticle = route.path.startsWith("/guides/") && route.path !== "/guides/";
   const interactive = guide && !isLab;
   return (
     <>
@@ -57,14 +59,35 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                 "wrap document" +
                 (guide ? " guide" : "") +
                 (isLab ? " is-lab" : "") +
+                (isGuidesDoc ? " is-guide-doc" : "") +
                 (interactive ? " instructions" : "")
               }
             >
               {!interactive && (
                 <>
-                  <a href="/" className="back-link">
-                    <ArrowLeft size={16} /> Photo editor
-                  </a>
+                  {isGuidesDoc ? (
+                    <nav className="doc-breadcrumb" aria-label="Breadcrumb">
+                      <ol>
+                        <li>
+                          <a href="/">Photo editor</a>
+                        </li>
+                        {isGuideArticle ? (
+                          <>
+                            <li>
+                              <a href="/guides/">Guides</a>
+                            </li>
+                            <li aria-current="page">{route.navLabel}</li>
+                          </>
+                        ) : (
+                          <li aria-current="page">Guides</li>
+                        )}
+                      </ol>
+                    </nav>
+                  ) : (
+                    <a href="/" className="back-link">
+                      <ArrowLeft size={16} /> Photo editor
+                    </a>
+                  )}
                   <h1>{content.h1}</h1>
                   <p className="doc-lead">{content.heroText}</p>
                   {children}
@@ -73,7 +96,62 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
               {content.sections.map((s) => (
                 <section id={s.id} key={s.id}>
                   <h2>{s.title}</h2>
-                  <p>{renderCopy(s.body)}</p>
+                  {s.body && <p>{renderCopy(s.body)}</p>}
+                  {s.steps?.length ? (
+                    <ol className="doc-steps">
+                      {s.steps.map((step) => (
+                        <li key={step.title}>
+                          <strong>{step.title}</strong>
+                          <p>{renderCopy(step.body)}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
+                  {s.items?.length ? (
+                    <ul className="doc-list">
+                      {s.items.map((item) => (
+                        <li key={item.title}>
+                          <strong>{item.title}</strong> — {renderCopy(item.body)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {s.table?.columns?.length ? (
+                    <div
+                      className="doc-table-wrap"
+                      tabIndex={0}
+                      role="region"
+                      aria-label={s.table.caption || s.title}
+                    >
+                      <table className="doc-table">
+                        {s.table.caption ? <caption>{s.table.caption}</caption> : null}
+                        <thead>
+                          <tr>
+                            {s.table.columns.map((col) => (
+                              <th scope="col" key={col}>
+                                {col}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {s.table.rows.map((row, rowIndex) => (
+                            <tr key={rowIndex}>
+                              {row.cells.map((cell, cellIndex) =>
+                                cellIndex === 0 ? (
+                                  <th scope="row" key={cellIndex}>
+                                    {renderCopy(cell)}
+                                  </th>
+                                ) : (
+                                  <td key={cellIndex}>{renderCopy(cell)}</td>
+                                ),
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : null}
                   {route.path === "/privacy/" && s.id === "session-replay" && (
                     <div className="doc-actions" role="group" aria-label="Microsoft Clarity preferences">
                       <button className="button" type="button" data-replay-choice="grant" aria-pressed="false">Allow session replay</button>
@@ -84,14 +162,32 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
               ))}
               {route.path !== "/contact/" && (
                 <div className="doc-actions">
-                  <a className="button primary" href={interactive ? "#editor" : "/#editor"}>
-                    <ImagePlus size={20} />
-                    Open editor
-                  </a>
-                  <a href={guide && !isLab ? "/repair-lab/" : "/contact/"} className="text-link">
-                    {guide && !isLab ? "See repair tests" : "Contact us"}
-                    <ArrowUpRight size={16} />
-                  </a>
+                  {content.ctas?.length ? (
+                    content.ctas.map((cta) =>
+                      cta.primary ? (
+                        <a key={cta.href + cta.label} className="button primary" href={cta.href}>
+                          <ImagePlus size={20} />
+                          {cta.label}
+                        </a>
+                      ) : (
+                        <a key={cta.href + cta.label} href={cta.href} className="text-link">
+                          {cta.label}
+                          <ArrowUpRight size={16} />
+                        </a>
+                      ),
+                    )
+                  ) : (
+                    <>
+                      <a className="button primary" href={interactive ? "#editor" : "/#editor"}>
+                        <ImagePlus size={20} />
+                        Open editor
+                      </a>
+                      <a href={guide && !isLab ? "/repair-lab/" : "/contact/"} className="text-link">
+                        {guide && !isLab ? "See repair tests" : "Contact us"}
+                        <ArrowUpRight size={16} />
+                      </a>
+                    </>
+                  )}
                 </div>
               )}
             </article>

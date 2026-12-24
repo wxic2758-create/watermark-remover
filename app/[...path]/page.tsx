@@ -46,7 +46,17 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     ).slice(0, 300),
     robots: isPreviewDeployment()
       ? { index: false, follow: false }
-      : { index: route?.index ?? true, follow: true, "max-image-preview": "large" },
+      : {
+          index: route?.index ?? true,
+          follow: true,
+          ...(route?.index !== false
+            ? {
+                "max-image-preview": "large" as const,
+                "max-snippet": -1,
+                "max-video-preview": -1,
+              }
+            : {}),
+        },
   };
 }
 

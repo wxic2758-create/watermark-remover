@@ -48,8 +48,23 @@ async function crawler() {
   assert(robots.includes("Sitemap: " + base + "/sitemap.xml"));
   assert.match(robots, /Allow: \/\n/);
   assert(!/^Disallow: \/$/m.test(robots));
+  for (const bot of [
+    "OAI-SearchBot",
+    "GPTBot",
+    "ChatGPT-User",
+    "ClaudeBot",
+    "PerplexityBot",
+    "Google-Extended",
+    "Applebot-Extended",
+  ]) {
+    assert(robots.includes("User-Agent: " + bot) || robots.includes("User-agent: " + bot), "missing bot " + bot);
+  }
   const short = await text("/llms.txt"),
     full = await text("/llms-full.txt");
+  const shortBytes = Buffer.byteLength(short, "utf8");
+  assert(shortBytes >= 5000 && shortBytes <= 6500, "unexpected llms.txt bytes: " + shortBytes);
+  assert(short.includes("https://dewatermarknow.com/"), "llms.txt missing DeWatermarkNow");
+  assert(short.includes("https://compressbox.app/"), "llms.txt missing CompressBox");
   for (const url of unblocked) for (const doc of [short, full]) assert(doc.includes("](" + url + ")"), url);
   const lab = JSON.parse(await read("lib/repair-lab.json"));
   for (const row of lab.rows)
@@ -256,7 +271,13 @@ async function screen(route, context) {
   titles.add(route.title);
   assert(!descriptions.has(route.description));
   descriptions.add(route.description);
-  assert.equal((await meta("meta[name=robots]")).includes("noindex"), !route.index);
+  const robotsMeta = await meta("meta[name=robots]");
+  assert.equal(robotsMeta.includes("noindex"), !route.index);
+  if (route.index) {
+    assert(robotsMeta.includes("max-image-preview:large"), path + " missing max-image-preview:large");
+    assert(robotsMeta.includes("max-snippet:-1"), path + " missing max-snippet:-1");
+    assert(robotsMeta.includes("max-video-preview:-1"), path + " missing max-video-preview:-1");
+  }
   assert.equal(await (await one("link[rel=canonical]")).getAttribute("href"), base + path);
   assert.equal(await meta('meta[property="og:url"]'), base + path);
   assert.equal(await meta('meta[property="og:title"]'), route.title);
@@ -273,7 +294,8 @@ async function screen(route, context) {
   const graph = JSON.parse(await (await one('script[type="application/ld+json"]')).textContent())["@graph"];
   const byType = (t) => graph.find((e) => e["@type"] === t);
   if (route.contentKey === "home") {
-    for (const type of ["WebSite", "Organization", "WebApplication"]) assert(byType(type), type);
+    for (const type of ["WebSite", "Organization", "WebApplication", "BreadcrumbList"]) assert(byType(type), type);
+    assert.equal(byType("BreadcrumbList").itemListElement.at(-1).item["@id"], base + "/");
     assert.equal(byType("WebApplication").offers.price, "0");
     const preloads = page.locator('head link[rel="preload"][as="image"][fetchpriority="high"]');
     const sources = await preloads.evaluateAll((links) => links.map((link) => link.imageSrcset));
@@ -308,7 +330,15 @@ async function screen(route, context) {
       "Full-resolution editor images loaded on the landing page",
     );
     assert(await page.evaluate(() => document.fonts.check('600 25px "Caveat"')));
-  } else assert.equal(byType("BreadcrumbList").itemListElement.at(-1).item["@id"], base + path);
+  } else {
+    const breadcrumb = byType("BreadcrumbList");
+    assert(breadcrumb, path + " missing BreadcrumbList");
+    assert.equal(breadcrumb.itemListElement.at(-1).item["@id"], base + path);
+    if (path.startsWith("/guides/") && path !== "/guides/") {
+      assert.equal(breadcrumb.itemListElement.length, 3, path + " expected 3-level breadcrumb");
+      assert.equal(breadcrumb.itemListElement[1].item["@id"], base + "/guides/");
+    }
+  }
   if (route.contentKey === "lab") {
     const files = byType("Dataset").distribution.map(d => new URL(d.contentUrl).pathname);
     assert.deepEqual(files.sort(), ["/lab/metrics.csv", "/lab/repair-test.zip", "/lab/watermark-tests.csv"]);
@@ -331,9 +361,17 @@ async function screen(route, context) {
       ),
     ].map((el) => el.href || el.src),
   );
+  const companionLinks = new Set([
+    "https://dewatermarknow.com/",
+    "https://compressbox.app/",
+  ]);
+  for (const partner of companionLinks) {
+    assert(destinations.includes(partner), path + " missing companion tool link " + partner);
+  }
   if (path === "/contact/") assert(destinations.includes("mailto:hello@watermarkremovernow.com"));
   for (const value of destinations) {
     if (path === "/contact/" && value === "mailto:hello@watermarkremovernow.com") continue;
+    if (companionLinks.has(value)) continue;
     const url = new URL(value);
     assert.equal(url.origin, baseURL, "unexpected link " + value);
     assets.add(url.pathname);

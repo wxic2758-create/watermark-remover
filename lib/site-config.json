@@ -70,6 +70,51 @@
       "lastModified": "2026-12-22"
     },
     {
+      "path": "/guides/",
+      "contentKey": "guides",
+      "title": "Watermark Removal & Batch Editing Guides | WatermarkRemoverNow",
+      "description": "Practical, data-backed guides for removing text, logos, and date stamps locally without blurring texture, plus 12-photo free and 100-photo Pro batch workflows.",
+      "index": true,
+      "canonical": "/guides/",
+      "navLabel": "Guides",
+      "role": "guide",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "coverageMode": "direct_screen",
+      "lastModified": "2026-12-24"
+    },
+    {
+      "path": "/guides/remove-text-and-logo-watermarks-without-blurring-texture/",
+      "contentKey": "guide-texture",
+      "title": "Remove Text & Logo Watermarks Without Blurring Texture | Guide",
+      "description": "Learn how to remove semi-transparent text and corner logos cleanly without smearing grain, weave, or highlights. Includes measured RGB error and mask-margin benchmarks.",
+      "index": true,
+      "canonical": "/guides/remove-text-and-logo-watermarks-without-blurring-texture/",
+      "navLabel": "Texture-safe removal",
+      "role": "guide",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "coverageMode": "direct_screen",
+      "lastModified": "2026-12-24"
+    },
+    {
+      "path": "/guides/batch-watermark-cleanup-and-logo-replacement-workflow/",
+      "contentKey": "guide-batch-logo",
+      "title": "Batch Watermark Cleanup & Logo Replacement Workflow | Guide",
+      "description": "Step-by-step workflow to clean watermarks across 12-photo free batches or 100-photo Pro queues, keep crops aligned, and swap in your own brand logo locally.",
+      "index": true,
+      "canonical": "/guides/batch-watermark-cleanup-and-logo-replacement-workflow/",
+      "navLabel": "Batch & logo workflow",
+      "role": "guide",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "coverageMode": "direct_screen",
+      "lastModified": "2026-12-24"
+    },
+    {
       "path": "/spot-the-stamp/",
       "contentKey": "spot",
       "title": "Spot the Stamp | Can you beat my time?",
@@ -168,6 +213,10 @@
     {
       "label": "Batch editor",
       "href": "/batch-watermark-remover/"
+    },
+    {
+      "label": "Guides",
+      "href": "/guides/"
     },
     {
       "label": "FAQ",
@@ -391,6 +440,10 @@
         {
           "label": "Batch editor",
           "href": "/batch-watermark-remover/"
+        },
+        {
+          "label": "Guides",
+          "href": "/guides/"
         },
         {
           "label": "Date stamp guide",

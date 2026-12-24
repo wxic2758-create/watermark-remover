@@ -1,0 +1,177 @@
+{
+  "title": "Batch Watermark Cleanup & Logo Replacement Workflow | Guide",
+  "description": "Step-by-step workflow to clean watermarks across 12-photo free batches or 100-photo Pro queues, keep crops aligned, and swap in your own brand logo locally.",
+  "h1": "Batch watermark cleanup and own-brand logo replacement workflow",
+  "heroText": "To clean an entire product or real-estate photo series without mask drift, group shots by matching aspect ratio first, save one tight selection template, and run flagged-photo QA before exporting a full-size ZIP. WatermarkRemoverNow processes up to 12 photos per batch free locally—or up to 100 photos per queue with batch logo replacement on a one-time Pro pass.",
+  "ctas": [
+    {
+      "label": "Open single photo editor",
+      "href": "/#editor",
+      "primary": true
+    },
+    {
+      "label": "Open batch editor",
+      "href": "/batch-watermark-remover/"
+    },
+    {
+      "label": "Compare Free & Pro queues",
+      "href": "/pricing/"
+    }
+  ],
+  "sections": [
+    {
+      "id": "tier-capacity-table",
+      "title": "Single editor vs Free batch vs Pro queue specifications",
+      "body": "Every mode runs 100% locally in your browser with the same per-file ceiling (up to 32 MB, 16 MP, and 8,192 px longest side) and full-resolution downloads. Choose the workflow tier that matches your shoot volume and logo replacement needs.",
+      "table": {
+        "caption": "Quantitative comparison of single-photo, free batch, and Pro queue workflows",
+        "columns": [
+          "Workflow dimension",
+          "Single Editor (/)",
+          "Free Batch (/batch-watermark-remover/)",
+          "Pro One-Time Pass (/pricing/)"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "Photos per batch / queue",
+              "1 photo at a time",
+              "Up to 12 photos per batch (unlimited batches)",
+              "Up to 100 photos per queue (unlimited queues while active)"
+            ]
+          },
+          {
+            "cells": [
+              "Selection reuse & templates",
+              "1 browser-saved selection",
+              "Copy selection + Find per photo + 1 saved template",
+              "Multiple named templates + folder import"
+            ]
+          },
+          {
+            "cells": [
+              "Quality control & recovery",
+              "Compare slider + Changes map + Check edges/texture",
+              "Flagged-photo review + per-photo Edit selection",
+              "Flagged-result filter + pause, resume & retry"
+            ]
+          },
+          {
+            "cells": [
+              "Own-brand logo replacement",
+              "Preview on 1 photo",
+              "Preview on 1 photo (PNG/JPG/WebP/AVIF <= 4 MP)",
+              "Batch-apply across queue (X/Y 0–100%, width 5–90%, opacity 0–100%)"
+            ]
+          },
+          {
+            "cells": [
+              "Export & pricing",
+              "Free ($0) original-size PNG/JPEG/WebP",
+              "Free ($0) original-size ZIP, no sign-up",
+              "$4.99 (7d) · $9.99 (30d) · $59.99 (365d) one-time; Google sync"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "prepare-matching-sets",
+      "title": "Step 1: Group photos by orientation and crop ratio before masking",
+      "body": "Because reused selections scale proportionally with each image's width and height, mixing 4:3 landscape shots with 3:4 vertical portraits shifts a fixed-pixel corner stamp out of alignment. Before opening the [Batch editor](/batch-watermark-remover/), sort files into matching orientation folders (for example, `landscape-4000x3000` and `portrait-3000x4000`). Confirm each input is JPG, PNG, WebP, or still AVIF under 32 MB, 16 megapixels, and 8,192 pixels on the longest side. On phones or older laptops with limited RAM, working in 6–12 photo chunks prevents browser memory pressure."
+    },
+    {
+      "id": "mask-and-review-sequence",
+      "title": "Step 2: Clean old marks with Copy selection or Find per photo",
+      "body": "Follow this sequence to avoid repairing the wrong area when processing a series locally:",
+      "steps": [
+        {
+          "title": "Mask the cleanest representative frame first",
+          "body": "Open the first group in the [Photo editor](/#editor) or [Batch editor](/batch-watermark-remover/) and create a tight selection around the obsolete store stamp or date. Save it with Save selection so you can reload the exact shape on future batches without storing any photo data."
+        },
+        {
+          "title": "Choose Copy selection vs Find per photo",
+          "body": "Select Apply to batch and use Copy selection when every shot carries the same stamp in the identical relative spot. If camera dates or corner text shift positions across frames, choose Find per photo so the editor scans each image's corners independently."
+        },
+        {
+          "title": "Audit orange previews and uncheck exceptions",
+          "body": "Click any thumbnail to enlarge its orange mask preview before running the repair. Uncheck exceptions that need a custom mask, run Repair, and then fix unchecked shots individually with Edit selection without overwriting completed repairs."
+        },
+        {
+          "title": "Inspect flagged repairs first",
+          "body": "After batch repair finishes, review flagged photos at the front of the filmstrip using Check edges and Check texture. Undo any automatic touch-up that softens real product detail before creating the ZIP."
+        }
+      ]
+    },
+    {
+      "id": "logo-replacement-specs",
+      "title": "Step 3: Prepare and apply your replacement brand logo consistently",
+      "body": "Replacing an outdated shop watermark with your current owned brand mark keeps catalog listings visually uniform without re-shooting. For crisp edges across mixed resolutions, follow these verified logo specs:",
+      "items": [
+        {
+          "title": "Use a transparent PNG or WebP logo under 4 megapixels",
+          "body": "WatermarkRemoverNow accepts PNG, JPEG, WebP, and AVIF logos up to 4,000,000 pixels (for example, 1600 x 800 px). Export with an alpha channel and trimmed padding so corner coordinates stay predictable."
+        },
+        {
+          "title": "Lock safe corner coordinates and width",
+          "body": "The logo engine places marks by percentage of the target frame: X and Y position from 0% to 100% (default 95% / 95% bottom-right), width from 5% to 90% (default 20%), and opacity from 0% to 100%. For e-commerce catalogs, 14%–20% width at 70%–85% opacity keeps branding legible without covering product details."
+        },
+        {
+          "title": "Preview on 1 photo free, then batch-apply across the queue",
+          "body": "Always verify contrast on both a light-background and dark-background shot first. Free users can preview logo placement on a single photo; a 7-day ($4.99), 30-day ($9.99), or 365-day ($59.99) one-time Pro pass unlocks batch logo application across up to 100 photos per queue with grouped full-size ZIP exports."
+        }
+      ]
+    },
+    {
+      "id": "post-export-optimization",
+      "title": "Step 4: Package and optimize exports for marketplaces or CMS",
+      "body": "WatermarkRemoverNow exports original-size PNG, JPEG, WebP, or grouped ZIP archives directly to your downloads folder without touching your source originals. If your e-commerce marketplace, MLS portal, or blog requires a strict file-size ceiling (such as under 200 KB or 500 KB per image), run your repaired full-size exports through [CompressBox](https://compressbox.app/) for private in-browser PNG/JPG compression and exact-KB resizing. If a handful of hero shots have heavy full-frame overlays that need cloud AI cleanup or HD upscaling, finish those individual images with [DeWatermarkNow](https://dewatermarknow.com/)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How many photos can I clean in one batch for free?",
+      "answer": "You can process up to 12 photos per batch and download a full-size ZIP archive for free with no sign-up or daily limit. If you select more than 12 photos, you can either run unlimited free 12-photo batches back to back or unlock 100-photo queues with a one-time Pro pass."
+    },
+    {
+      "question": "What happens if I have 150 or 250 photos to clean?",
+      "answer": "With Free, process them in consecutive groups of up to 12 photos. With an active Pro pass, process consecutive queues of up to 100 photos each—for example, 150 photos take 2 Pro queues—exporting and clearing each queue before loading the next."
+    },
+    {
+      "question": "Will batch ZIP export overwrite my original photo files?",
+      "answer": "No. Download ZIP always generates a new archive containing repaired copies, and automatically renames duplicates if two input files share the same filename. Your original files on disk remain untouched."
+    },
+    {
+      "question": "Can I sync my Pro pass between my studio desktop and laptop?",
+      "answer": "Yes. Sign in with the same Google account in the top navigation bar to sync your remaining Pro pass days across devices automatically. Photos, logos, and saved projects always remain locally in the browser where you created them."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Batch watermark cleanup and own-brand logo replacement workflow",
+    "url": "https://watermarkremovernow.com/guides/batch-watermark-cleanup-and-logo-replacement-workflow/",
+    "mainEntityOfPage": "https://watermarkremovernow.com/guides/batch-watermark-cleanup-and-logo-replacement-workflow/",
+    "description": "Step-by-step workflow to clean watermarks across 12-photo free batches or 100-photo Pro queues, keep crops aligned, and swap in your own brand logo locally.",
+    "author": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "image": "https://watermarkremovernow.com/share-batch.jpg",
+    "inLanguage": "en",
+    "datePublished": "2026-12-24",
+    "dateModified": "2026-12-24"
+  },
+  "hero": {
+    "src": "/share-batch.jpg",
+    "alt": "Travel photos with matching date stamps, ready for batch editing."
+  }
+}

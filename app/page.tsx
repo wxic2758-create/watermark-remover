@@ -16,7 +16,13 @@ export async function generateMetadata(): Promise<Metadata> {
     ),
     robots: isPreviewDeployment()
       ? { index: false, follow: false }
-      : { index: homeRoute.index, follow: true, "max-image-preview": "large" },
+      : {
+          index: homeRoute.index,
+          follow: true,
+          "max-image-preview": "large",
+          "max-snippet": -1,
+          "max-video-preview": -1,
+        },
   };
 }
 

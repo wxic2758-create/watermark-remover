@@ -18,6 +18,14 @@ export async function GET() {
         if (section.body) lines.push(section.body, "");
         for (const item of section.items ?? section.steps ?? [])
           lines.push("- **" + item.title + "** — " + item.body);
+        if (section.table?.columns?.length) {
+          lines.push("");
+          lines.push("| " + section.table.columns.join(" | ") + " |");
+          lines.push("| " + section.table.columns.map(() => "---").join(" | ") + " |");
+          for (const row of section.table.rows) {
+            lines.push("| " + row.cells.join(" | ") + " |");
+          }
+        }
         lines.push("");
       }
       if (route.contentKey === "lab") {

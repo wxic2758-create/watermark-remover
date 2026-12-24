@@ -5,6 +5,7 @@ import type { Route, SiteConfig } from "../../lib/site-config";
 import type { PageContent } from "../../lib/content";
 
 import { Guide } from "./Guide";
+import GuidesHub from "./GuidesHub";
 import Lab from "./Lab";
 import Home from "./Home";
 import { ChallengeLink } from "../studio/Share";
@@ -35,6 +36,9 @@ export const nativeRoutes: Record<string, ComponentType<NativeRouteProps>> = {
   "/batch-watermark-remover/": Guide,
   "/remove-date-stamp/": Guide,
   "/repair-lab/": Lab,
+  "/guides/": GuidesHub,
+  "/guides/remove-text-and-logo-watermarks-without-blurring-texture/": Frame,
+  "/guides/batch-watermark-cleanup-and-logo-replacement-workflow/": Frame,
   "/about/": About,
   "/contact/": Contact,
   "/pricing/": Pricing,
