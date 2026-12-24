@@ -73,6 +73,12 @@ export function HeaderContents({ path }: { path: string }) {
           >
             {t.batch}
           </a>
+          <a
+            href="/guides/"
+            aria-current={path === "/guides/" || path.startsWith("/guides/") ? "page" : undefined}
+          >
+            Guides
+          </a>
           <a href="/#faq">{t.faq}</a>
           <HeaderAccount layout="menu" onAction={() => toggle(false)} />
         </nav>
@@ -119,6 +125,7 @@ export function SiteFooter() {
             <strong>Tools &amp; guides</strong>
             <a href="/#editor">{t.editor}</a>
             <a href="/batch-watermark-remover/">{t.batch}</a>
+            <a href="/guides/">Guides</a>
             <a href="/remove-date-stamp/">Remove a date stamp</a>
             <a href="/repair-lab/">
               Repair lab <ArrowUpRight size={14} />
@@ -138,6 +145,23 @@ export function SiteFooter() {
             <a href="/terms/">{t.terms}</a>
           </nav>
         </div>
+        <nav className="footer-companions" aria-label="Companion image tools">
+          <strong>Companion Image Tools</strong>
+          <div className="companion-links">
+            <a href="https://dewatermarknow.com/" target="_blank" rel="noopener">
+              <span className="companion-title">
+                DeWatermarkNow <ArrowUpRight size={14} aria-hidden="true" />
+              </span>
+              <span className="companion-desc">Cloud AI watermark removal &amp; Pro HD photo upscaler</span>
+            </a>
+            <a href="https://compressbox.app/" target="_blank" rel="noopener">
+              <span className="companion-title">
+                CompressBox <ArrowUpRight size={14} aria-hidden="true" />
+              </span>
+              <span className="companion-desc">Private in-browser PNG/JPG compressor &amp; exact-KB image resizer</span>
+            </a>
+          </div>
+        </nav>
         <div className="footer-meta">
           <span>© 2026 WatermarkRemoverNow</span>
           <span>

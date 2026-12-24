@@ -350,15 +350,27 @@ export function PageRenderer({ route, content, config, locale }: { route: Route;
     pageType: routePageType(route),
   };
   // One breadcrumb trail per page: the copy's own when it wrote one (it may
-  // be deeper, e.g. Home › Guides › this guide), else the platform's two levels.
-  // Beat Maker's explainer carried both, one with relative URLs.
-  const breadcrumbSchema = !isHome && !jsonLdDeclares(synchronizedSchema.value, "BreadcrumbList") ? {
+  // be deeper, e.g. Home › Guides › this guide), else Home on "/", 3 levels
+  // under /guides/<slug>/, or 2 levels on other inner pages.
+  const normalizedPath = normalizeRoutePath(route.path);
+  const guidesRoute = config.routes.find((r) => normalizeRoutePath(r.path) === "/guides");
+  const isGuideArticle = normalizedPath.startsWith("/guides/") && normalizedPath !== "/guides";
+  const breadcrumbItems = isHome
+    ? [breadcrumbListItem(homeRoute?.navLabel || config.brandName, homeUrl, 1)]
+    : isGuideArticle && guidesRoute
+      ? [
+          breadcrumbListItem(homeRoute?.navLabel || config.brandName, homeUrl, 1),
+          breadcrumbListItem(guidesRoute.navLabel || "Guides", absoluteSiteUrl(guidesRoute.path), 2),
+          breadcrumbListItem(route.navLabel || content.h1 || pageTitle, canonical, 3),
+        ]
+      : [
+          breadcrumbListItem(homeRoute?.navLabel || config.brandName, homeUrl, 1),
+          breadcrumbListItem(route.navLabel || content.h1 || pageTitle, canonical, 2),
+        ];
+  const breadcrumbSchema = !jsonLdDeclares(synchronizedSchema.value, "BreadcrumbList") ? {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: [
-      breadcrumbListItem(homeRoute?.navLabel || config.brandName, homeUrl, 1),
-      breadcrumbListItem(route.navLabel || content.h1 || pageTitle, canonical, 2),
-    ],
+    itemListElement: breadcrumbItems,
   } : null;
   // One graph per page (lib/json-ld-graph.ts): the page's own schema first,
   // so its fields win, then the FAQ, the site identity and the breadcrumb

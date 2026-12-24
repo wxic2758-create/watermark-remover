@@ -1236,3 +1236,239 @@ body:has(dialog[open]) {
 .batch-options dd:first-of-type { font-size: 1.25rem; font-weight: 760; }
 .pro-offer-cta .plan-note { font-size: .88rem; margin-block: 5px; }
 .batch-offer .offer-choices { margin-top: 10px; align-items: center; }
+
+/* Companion Image Tools footer strip */
+.footer-companions {
+  border-top: 1px solid var(--line);
+  padding-block: 24px;
+  display: grid;
+  gap: 14px;
+}
+.footer-companions > strong {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.companion-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.companion-links a {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  min-width: 0;
+}
+.companion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 680;
+  color: var(--ink);
+}
+.companion-desc {
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+@media (hover: hover) and (pointer: fine) {
+  .companion-links a:hover {
+    border-color: #c9b9a6;
+    background: #fff;
+  }
+  .companion-links a:hover .companion-title {
+    color: var(--deep);
+  }
+}
+@media (max-width: 740px) {
+  .companion-links {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .companion-links a {
+    padding: 12px 14px;
+  }
+}
+
+/* Guides hub & quantitative guide documents */
+.document.is-guide-doc {
+  max-width: 960px;
+}
+.document.is-guide-doc > section p a,
+.doc-list a,
+.doc-steps a,
+.doc-table a {
+  color: var(--deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: #d9a791;
+}
+.doc-breadcrumb ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--body);
+}
+.doc-breadcrumb li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.doc-breadcrumb li + li::before {
+  content: "/";
+  color: #9e9c94;
+}
+.doc-breadcrumb a {
+  font-weight: 560;
+}
+.doc-breadcrumb [aria-current="page"] {
+  color: var(--ink);
+  font-weight: 620;
+}
+.guides-hub {
+  margin-block: 8px 36px;
+}
+.guides-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: #fff;
+  min-width: 0;
+}
+.guide-card-tag {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  color: var(--deep);
+  background: var(--pale);
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+.guide-card h2 {
+  font-size: 21px;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.guide-card p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--body);
+}
+.guide-card-meta {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--deep);
+}
+@media (hover: hover) and (pointer: fine) {
+  .guide-card:hover {
+    border-color: #c9b9a6;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -16px #3e301d45;
+  }
+}
+.doc-table-wrap {
+  margin-top: 20px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  max-width: 100%;
+}
+.doc-table {
+  width: 100%;
+  min-width: 600px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.doc-table caption {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--body);
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--line);
+  background: #f8f6f1;
+}
+.doc-table th,
+.doc-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  color: var(--ink);
+}
+.doc-table thead th {
+  font-weight: 700;
+  background: #f8f6f1;
+  white-space: nowrap;
+}
+.doc-table tbody th {
+  font-weight: 640;
+}
+.doc-table tbody tr:last-child th,
+.doc-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.doc-list,
+.doc-steps {
+  margin: 18px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 14px;
+  max-width: 69ch;
+  color: var(--body);
+  font-size: 16px;
+  line-height: 1.65;
+}
+.doc-list strong,
+.doc-steps strong {
+  color: var(--ink);
+  font-weight: 680;
+}
+.doc-steps li p {
+  margin-top: 4px;
+  font-size: 16px;
+}
+@media (max-width: 740px) {
+  .guides-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .guide-card {
+    padding: 18px;
+  }
+  .guide-card h2 {
+    font-size: 19px;
+  }
+}

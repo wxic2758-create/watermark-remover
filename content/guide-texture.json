@@ -1,0 +1,168 @@
+{
+  "title": "Remove Text & Logo Watermarks Without Blurring Texture | Guide",
+  "description": "Learn how to remove semi-transparent text and corner logos cleanly without smearing grain, weave, or highlights. Includes measured RGB error and mask-margin benchmarks.",
+  "h1": "How to remove text and logo watermarks without blurring texture",
+  "heroText": "To remove semi-transparent text or a corner logo without blurring background grain, keep your selection tight around the letter strokes (1–3 px margin) instead of drawing a wide box. In our Repair Lab tests, tight stroke masks reduce mask area by 51% (2,349 px vs 4,800 px), cut RGB error by 12%–36% across textures, and leave 0 pixels changed outside the selection.",
+  "ctas": [
+    {
+      "label": "Open photo editor",
+      "href": "/#editor",
+      "primary": true
+    },
+    {
+      "label": "Inspect Repair Lab data",
+      "href": "/repair-lab/"
+    },
+    {
+      "label": "All guides",
+      "href": "/guides/"
+    }
+  ],
+  "sections": [
+    {
+      "id": "why-blur-happens",
+      "title": "Why wide selections smear fine texture and highlights",
+      "body": "Local exemplar inpainting reconstructs masked pixels by matching nearby 7x7 to 11x11 patches along incoming edges, then runs gradient-domain Poisson seam blending (28–64 solver passes) to eliminate brightness steps. When a rectangle covers 2x more background than the actual lettering, the solver loses intact grain and highlight anchors between characters, forcing patches to span a wider gap. Shrinking the mask to follow individual glyphs keeps clean texture islands between letters intact so patch matching stays anchored within a few pixels."
+    },
+    {
+      "id": "margin-and-fidelity-table",
+      "title": "Selection margin & texture fidelity by background complexity",
+      "body": "The table below pairs our measured Repair Lab benchmarks (336 x 192 reference crops with 1,509 labeled mark pixels, plus 76 full watermarked trials in desktop Chrome) with recommended selection margins for five real-world background types.",
+      "table": {
+        "caption": "Selection margin, local tool choice, and measured RGB fidelity by background texture",
+        "columns": [
+          "Background complexity",
+          "Recommended tool & pass",
+          "Target mask margin",
+          "Measured Repair Lab result",
+          "Outside-mask pixel changes"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "Flat sky, seamless backdrop, or painted wall",
+              "Find corner text or Rectangle + Remove",
+              "3–5 px around letters",
+              "Blue sky: 0.71 MAE (tight trace) vs 1.12 MAE (rectangle)",
+              "0 pixels before lossy save"
+            ]
+          },
+          {
+            "cells": [
+              "Directional gradient or sunset highlight",
+              "Box one line + Trace text in box + Check edges",
+              "1–2 px around anti-aliased edge",
+              "Sunset diagonal text: 99.8% coverage, 92.4% RGB error drop",
+              "0 pixels before lossy save"
+            ]
+          },
+          {
+            "cells": [
+              "Fine repeating texture (fur, knit fabric, brick)",
+              "Trace text in box + small Brush + Eraser on seams",
+              "1–2 px; preserve gaps between letters",
+              "Fur & fabric: 9.83 MAE (tight) vs 12.56 MAE (box, -21.7%)",
+              "0 pixels before lossy save"
+            ]
+          },
+          {
+            "cells": [
+              "High-contrast woven edges (shoelaces, stitching)",
+              "Zoom to 200% + multi-pass Brush along stroke",
+              "1 px tight stroke; erase crossing threads",
+              "Shoelaces: 8.79 MAE (tight) vs 13.84 MAE (box, -36.5%)",
+              "0 pixels before lossy save"
+            ]
+          },
+          {
+            "cells": [
+              "Complex shoreline, specular reflections, or dark leather",
+              "Two-pass tight Brush + Inspect details touch-up",
+              "1 px per pass; split long marks in halves",
+              "Shoreline: 23.83 vs 27.31 MAE; Leather: 69.0% error drop",
+              "0 pixels before lossy save"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "five-step-technique",
+      "title": "Five-step workflow for crisp, halo-free local removal",
+      "body": "Follow this sequence inside the [Photo editor](/#editor) whenever a semi-transparent text line or corner emblem overlaps detailed fabric, skin, or bright highlights.",
+      "steps": [
+        {
+          "title": "Zoom to 100%–200% before painting",
+          "body": "Evaluating semi-transparent edges at fit-to-screen zoom hides faint drop shadows and anti-aliased fringes. Zooming in lets you match brush diameter closely to stroke thickness."
+        },
+        {
+          "title": "Start with Trace text in box for crisp lettering",
+          "body": "Draw a tight rectangle around a single line of text and click Trace text in box. In our 4-texture benchmark, tracing cut masked area from 4,800 px to 2,349 px while capturing every digit and shadow pixel."
+        },
+        {
+          "title": "Protect structural edges and highlights with the Eraser",
+          "body": "Before clicking Remove, switch to the Eraser and trim any orange mask spilling onto eyelashes, stitching, specular rims, or sharp product borders. Preserving even a 3-pixel-wide anchor between letters keeps Poisson seam blending locked to the true highlight level."
+        },
+        {
+          "title": "Repair dense marks in two smaller passes",
+          "body": "If a corner logo combines an icon and a wide tagline, remove the icon first, inspect the patch boundary, and then mask the text line separately. Smaller search gaps keep local patches sharper and prevent repetitive tiling."
+        },
+        {
+          "title": "Verify with Changes, Check edges, and PNG export",
+          "body": "Click Changes to confirm zero stray edits outside the mark, then open Check edges or Check texture for a 100% close-up. Export PNG for lossless fidelity (no JPEG mosquito noise around repaired seams); if you need a smaller web or marketplace file afterwards, compress the lossless PNG privately with [CompressBox](https://compressbox.app/)."
+        }
+      ]
+    },
+    {
+      "id": "when-to-use-cloud-ai",
+      "title": "Honest boundaries: when local patch repair is not enough",
+      "body": "In our 76-image benchmark, local repair averaged 94.2% watermark pixel coverage (72 of 76 images >= 90%) and 75.8% RGB color error reduction, with 0 false selections on 32 unmarked controls. However, because local inpainting estimates hidden areas from nearby pixels on the same photo, dense opaque logos across faces, dark lettering on dark leather, or pale text on white paper can leave faint residual outlines. When a watermark completely hides unique subject geometry—or when you also need HD upscaling—step up to [DeWatermarkNow](https://dewatermarknow.com/) for cloud AI reconstruction and Pro HD photo upscaling."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Does removing a watermark locally blur the rest of my photo?",
+      "answer": "No. WatermarkRemoverNow restricts pixel changes strictly to your active selection mask. In all four Repair Lab reference scenes, exactly 0 pixels changed outside the mask prior to export. Choose PNG export to avoid lossy JPEG re-compression elsewhere in the frame."
+    },
+    {
+      "question": "Why does a faint ghost outline sometimes remain after removing semi-transparent text?",
+      "answer": "Semi-transparent watermarks often carry a subtle 1–2 pixel anti-aliased fringe or soft drop shadow just outside the bright core of each letter. Expand your tight brush by 1–2 pixels over the shadow edge, or run Check edges and Check texture after the first pass to preview a reversible touch-up."
+    },
+    {
+      "question": "Should I use Brush or Rectangle + Trace text in box for a corner logo?",
+      "answer": "Use Rectangle plus Trace text in box for crisp horizontal text lines and date stamps, where it cuts masked area roughly in half compared to a plain box. Use the manual Brush plus Eraser for curved graphic emblems, tilted marks, or faint low-contrast watermarks over busy backgrounds."
+    },
+    {
+      "question": "What image sizes and formats preserve full resolution during repair?",
+      "answer": "WatermarkRemoverNow processes JPG, PNG, WebP, and still AVIF (in compatible browsers) up to 32 MB, 16 megapixels, and 8,192 pixels on the longest side, and exports at the exact original width and height for free with no sign-up."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "How to remove text and logo watermarks without blurring texture",
+    "url": "https://watermarkremovernow.com/guides/remove-text-and-logo-watermarks-without-blurring-texture/",
+    "mainEntityOfPage": "https://watermarkremovernow.com/guides/remove-text-and-logo-watermarks-without-blurring-texture/",
+    "description": "Learn how to remove semi-transparent text and corner logos cleanly without smearing grain, weave, or highlights. Includes measured RGB error and mask-margin benchmarks.",
+    "author": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    },
+    "image": "https://watermarkremovernow.com/share-lab.jpg",
+    "inLanguage": "en",
+    "datePublished": "2026-12-24",
+    "dateModified": "2026-12-24"
+  },
+  "hero": {
+    "src": "/share-lab.jpg",
+    "alt": "A date repair test on a sneaker with textured laces."
+  }
+}
