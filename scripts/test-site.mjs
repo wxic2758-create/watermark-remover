@@ -63,7 +63,8 @@ async function crawler() {
     full = await text("/llms-full.txt");
   const shortBytes = Buffer.byteLength(short, "utf8");
   assert(shortBytes >= 5000 && shortBytes <= 6500, "unexpected llms.txt bytes: " + shortBytes);
-  assert(short.includes("https://dewatermarknow.com/"), "llms.txt missing DeWatermarkNow");
+  assert(!short.toLowerCase().includes("dewatermarknow"), "llms.txt must not reference dewatermarknow");
+  assert(!full.toLowerCase().includes("dewatermarknow"), "llms-full.txt must not reference dewatermarknow");
   assert(short.includes("https://compressbox.app/"), "llms.txt missing CompressBox");
   for (const url of unblocked) for (const doc of [short, full]) assert(doc.includes("](" + url + ")"), url);
   const lab = JSON.parse(await read("lib/repair-lab.json"));
@@ -362,12 +363,21 @@ async function screen(route, context) {
     ].map((el) => el.href || el.src),
   );
   const companionLinks = new Set([
-    "https://dewatermarknow.com/",
     "https://compressbox.app/",
   ]);
   for (const partner of companionLinks) {
     assert(destinations.includes(partner), path + " missing companion tool link " + partner);
   }
+  assert(
+    !destinations.some((value) => value.toLowerCase().includes("dewatermarknow")),
+    path + " must not link to dewatermarknow.com",
+  );
+  assert.equal(await page.locator(".site-header .share-tool").count(), 0, path + " must not render header Share button");
+  assert.deepEqual(
+    await page.locator(".site-header .primary-nav > a").allTextContents(),
+    ["Photo Editor", "Batch Editor", "Guides", "Pricing"],
+    path + " expected exact 4 fixed header nav tabs",
+  );
   if (path === "/contact/") assert(destinations.includes("mailto:hello@watermarkremovernow.com"));
   for (const value of destinations) {
     if (path === "/contact/" && value === "mailto:hello@watermarkremovernow.com") continue;
@@ -390,10 +400,6 @@ async function screen(route, context) {
     await accessible(page, "Mobile navigation");
     await page.keyboard.press("Escape");
     await page.locator(".mobile-menu[aria-expanded=false]").waitFor();
-    await page.getByRole("button", { name: "Share tool" }).click();
-    await page.getByRole("dialog").waitFor();
-    await accessible(page, "Mobile share");
-    await page.keyboard.press("Escape");
     await page.locator("details").first().locator("summary").click();
     await page.locator("details[open] p").waitFor();
   } else if (path === "/contact/") {
@@ -405,6 +411,53 @@ async function screen(route, context) {
   }
   console.log(path, "metadata, schema, responsive layout and axe checked");
   await page.close();
+}
+async function headerStability(context) {
+  const routes = ["/", "/batch-watermark-remover/", "/guides/", "/pricing/"];
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 800 },
+  ]) {
+    const page = await context.newPage();
+    await page.setViewportSize(viewport);
+    let baseline = null;
+    for (const path of routes) {
+      await page.goto(baseURL + path, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      const metrics = await page.evaluate(() => {
+        const header = document.querySelector(".site-header");
+        const brand = header?.querySelector(".brand")?.getBoundingClientRect();
+        const links = [...(header?.querySelectorAll(".primary-nav > a") ?? [])].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent?.trim(), x: r.x, y: r.y, width: r.width };
+        });
+        return { brand: brand ? { x: brand.x, y: brand.y, width: brand.width } : null, links };
+      });
+      assert(metrics.brand, path + " missing brand");
+      assert.deepEqual(
+        metrics.links.map((item) => item.text),
+        ["Photo Editor", "Batch Editor", "Guides", "Pricing"],
+      );
+      if (!baseline) {
+        baseline = metrics;
+      } else {
+        for (const prop of ["x", "y", "width"]) {
+          assert(
+            Math.abs(metrics.brand[prop] - baseline.brand[prop]) <= 1,
+            `${viewport.width}x${viewport.height} ${path} brand.${prop} shifted: ${metrics.brand[prop]} vs ${baseline.brand[prop]}`,
+          );
+          for (let i = 0; i < metrics.links.length; i++) {
+            assert(
+              Math.abs(metrics.links[i][prop] - baseline.links[i][prop]) <= 1,
+              `${viewport.width}x${viewport.height} ${path} nav[${i}] (${metrics.links[i].text}) ${prop} shifted: ${metrics.links[i][prop]} vs ${baseline.links[i][prop]}`,
+            );
+          }
+        }
+      }
+    }
+    await page.close();
+  }
+  console.log("Header zero-jump geometry verified across /, /batch-watermark-remover/, /guides/, /pricing/ at 1440x900 and 1280x800");
 }
 try {
   await crawler();
@@ -422,6 +475,7 @@ try {
     return route.continue();
   });
   for (const route of config.routes) await screen(route, context);
+  await headerStability(context);
   await interactive(context);
   await context.close();
   for (const path of assets) assert.equal((await get(path)).status, 200, path);

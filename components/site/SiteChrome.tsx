@@ -1,8 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
-import { Menu, Share2, X, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { Menu, X, ArrowUpRight, ShieldCheck } from "lucide-react";
 import { copy as t } from "@/lib/ui-strings";
-import { ShareDialog } from "../studio/Share";
 import { HeaderAccount } from "../studio/HeaderAccount";
 
 export function Brand() {
@@ -35,8 +34,7 @@ export function SiteHeader({ path }: { path: string }) {
 }
 
 export function HeaderContents({ path }: { path: string }) {
-  const [menu, toggle] = useState(false),
-    [share, dialog] = useState(false);
+  const [menu, toggle] = useState(false);
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => {
@@ -65,13 +63,14 @@ export function HeaderContents({ path }: { path: string }) {
           aria-label="Main navigation"
           onClick={() => toggle(false)}
         >
-          {path !== "/" && <a href="/#editor">{t.editor}</a>}
-          <a href="/#how-it-works">{t.how}</a>
+          <a href="/" aria-current={path === "/" ? "page" : undefined}>
+            Photo Editor
+          </a>
           <a
             href="/batch-watermark-remover/"
             aria-current={path === "/batch-watermark-remover/" ? "page" : undefined}
           >
-            {t.batch}
+            Batch Editor
           </a>
           <a
             href="/guides/"
@@ -79,25 +78,18 @@ export function HeaderContents({ path }: { path: string }) {
           >
             Guides
           </a>
-          <a href="/#faq">{t.faq}</a>
+          <a
+            href="/pricing/"
+            aria-current={path === "/pricing/" ? "page" : undefined}
+          >
+            Pricing
+          </a>
           <HeaderAccount layout="menu" onAction={() => toggle(false)} />
         </nav>
         <div className="header-actions">
-          <a className="nav-price" href="/pricing/" aria-current={path === "/pricing/" ? "page" : undefined}>Pricing</a>
           <HeaderAccount layout="header" />
           <button
             type="button"
-            className="share-tool"
-            aria-label="Share tool"
-            onClick={() => {
-              toggle(false);
-              dialog(true);
-            }}
-          >
-            <Share2 size={17} strokeWidth={2.1} />
-            <span>Share</span>
-          </button>
-          <button
             className="mobile-menu icon-button"
             aria-expanded={menu}
             aria-label={t.menu}
@@ -108,7 +100,6 @@ export function HeaderContents({ path }: { path: string }) {
           </button>
         </div>
       </div>
-      {share && <ShareDialog close={() => dialog(false)} />}
     </>
   );
 }
@@ -123,8 +114,9 @@ export function SiteFooter() {
           </div>
           <nav aria-label="Editor and guides">
             <strong>Tools &amp; guides</strong>
-            <a href="/#editor">{t.editor}</a>
-            <a href="/batch-watermark-remover/">{t.batch}</a>
+            <a href="/#editor">Photo Editor</a>
+            <a href="/#how-it-works">{t.how}</a>
+            <a href="/batch-watermark-remover/">Batch Editor</a>
             <a href="/guides/">Guides</a>
             <a href="/remove-date-stamp/">Remove a date stamp</a>
             <a href="/repair-lab/">
@@ -148,12 +140,6 @@ export function SiteFooter() {
         <nav className="footer-companions" aria-label="Companion image tools">
           <strong>Companion Image Tools</strong>
           <div className="companion-links">
-            <a href="https://dewatermarknow.com/" target="_blank" rel="noopener">
-              <span className="companion-title">
-                DeWatermarkNow <ArrowUpRight size={14} aria-hidden="true" />
-              </span>
-              <span className="companion-desc">Cloud AI watermark removal &amp; Pro HD photo upscaler</span>
-            </a>
             <a href="https://compressbox.app/" target="_blank" rel="noopener">
               <span className="companion-title">
                 CompressBox <ArrowUpRight size={14} aria-hidden="true" />

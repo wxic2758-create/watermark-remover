@@ -125,7 +125,7 @@
     {
       "id": "post-export-optimization",
       "title": "Step 4: Package and optimize exports for marketplaces or CMS",
-      "body": "WatermarkRemoverNow exports original-size PNG, JPEG, WebP, or grouped ZIP archives directly to your downloads folder without touching your source originals. If your e-commerce marketplace, MLS portal, or blog requires a strict file-size ceiling (such as under 200 KB or 500 KB per image), run your repaired full-size exports through [CompressBox](https://compressbox.app/) for private in-browser PNG/JPG compression and exact-KB resizing. If a handful of hero shots have heavy full-frame overlays that need cloud AI cleanup or HD upscaling, finish those individual images with [DeWatermarkNow](https://dewatermarknow.com/)."
+      "body": "WatermarkRemoverNow exports original-size PNG, JPEG, WebP, or grouped ZIP archives directly to your downloads folder without touching your source originals. If your e-commerce marketplace, MLS portal, or blog requires a strict file-size ceiling (such as under 200 KB or 500 KB per image), run your repaired full-size exports through [CompressBox](https://compressbox.app/) for private in-browser PNG/JPG compression and exact-KB resizing while keeping every photo on your device."
     }
   ],
   "faq": [

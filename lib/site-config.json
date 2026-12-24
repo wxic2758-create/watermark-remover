@@ -207,11 +207,11 @@
   ],
   "nav": [
     {
-      "label": "How it works",
-      "href": "/#how-it-works"
+      "label": "Photo Editor",
+      "href": "/"
     },
     {
-      "label": "Batch editor",
+      "label": "Batch Editor",
       "href": "/batch-watermark-remover/"
     },
     {
@@ -219,8 +219,8 @@
       "href": "/guides/"
     },
     {
-      "label": "FAQ",
-      "href": "/#faq"
+      "label": "Pricing",
+      "href": "/pricing/"
     }
   ],
   "navGroups": [],

@@ -115,8 +115,8 @@
     },
     {
       "id": "when-to-use-cloud-ai",
-      "title": "Honest boundaries: when local patch repair is not enough",
-      "body": "In our 76-image benchmark, local repair averaged 94.2% watermark pixel coverage (72 of 76 images >= 90%) and 75.8% RGB color error reduction, with 0 false selections on 32 unmarked controls. However, because local inpainting estimates hidden areas from nearby pixels on the same photo, dense opaque logos across faces, dark lettering on dark leather, or pale text on white paper can leave faint residual outlines. When a watermark completely hides unique subject geometry—or when you also need HD upscaling—step up to [DeWatermarkNow](https://dewatermarknow.com/) for cloud AI reconstruction and Pro HD photo upscaling."
+      "title": "Honest boundaries: when local patch repair needs manual passes",
+      "body": "In our 76-image benchmark, local repair averaged 94.2% watermark pixel coverage (72 of 76 images >= 90%) and 75.8% RGB color error reduction, with 0 false selections on 32 unmarked controls. However, because local inpainting estimates hidden areas from nearby pixels on the same photo, dense opaque logos across faces, dark lettering on dark leather, or pale text on white paper can leave faint residual outlines. For those difficult cases, split the mark into smaller passes, zoom to 200% to trim stray edges with the Eraser, and inspect our full [Repair Lab](/repair-lab/) failure crops before exporting."
     }
   ],
   "faq": [
