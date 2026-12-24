@@ -373,7 +373,7 @@ export default function Editor({ guide, sampleBoot, testControl }: { guide?: Gui
       {ProWorkspace && <div className="wrap" id="pro-access">
         <div className="doc-actions">
           <button className="button subtle" type="button" onClick={() => setProDialog("passes")}>Pro batch and pass</button>
-          <button className="button subtle" type="button" onClick={() => setProDialog("restore")}>Restore Pro</button>
+          <button className="text-link" type="button" onClick={() => setProDialog("restore")}>Restore older order</button>
         </div>
         {proDialog && <Suspense fallback={null}>
           <ProOffer source="editor" audience="file" general restoreOnly={proDialog === "restore"} close={() => setProDialog(undefined)} />

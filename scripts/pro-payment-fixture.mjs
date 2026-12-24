@@ -21,6 +21,7 @@ export function fixture() {
   database.exec(readFileSync(new URL('../migrations/0004_pro_pass_days.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../migrations/0005_first_month.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../migrations/0006_restore_pro.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../migrations/0007_google_auth.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const statement = database.prepare(query);
@@ -86,7 +87,10 @@ export function fixture() {
       if (body.promotionCode) {
         assert.equal(codes.get(body.promotionCode), body.buyerEmail);
         assert.equal(body.productId, env.WAFFO_PRODUCT_ID_30D);
-      } else assert(!body.buyerEmail);
+      } else if (body.buyerEmail !== undefined) {
+        assert.match(body.buyerEmail, /^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+        assert(body.buyerEmail.length <= 64);
+      }
       const sessionId = `cs_${crypto.randomUUID()}`;
       checkoutCount++;
       orders.set(body.orderMerchantExternalId, { body, sessionId });

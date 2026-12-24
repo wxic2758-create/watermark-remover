@@ -69,7 +69,7 @@ export default function ProOffer(props: OfferProps & { close: () => void; genera
     return <UpgradeModal key="first-month" label="First-purchase offer" close={props.close} styleName="first-month-offer">
       <div className="pro-offer-content">
         <h2>{discount.percent}% off your first 30 days</h2>
-        <p><del>${proPlans.find((plan) => plan.id === "month")?.price}</del> <strong>${discount.price} USD</strong> once. Verify your email to qualify.</p>
+        <p><del>${proPlans.find((plan) => plan.id === "month")?.price}</del> <strong>${discount.price} USD</strong> paid once · Never auto-renews.</p>
         <div className="pro-offer-cta">
           <Suspense fallback={<><p role="status">Checking Pro availability…</p>{editorOffer.free}</>}>
             <Checkout fallback={unavailable} embedded close={props.close} initialOffer editorOffer={editorOffer} />

@@ -79,14 +79,14 @@
   overflow-wrap: anywhere;
 }
 .pro-buy.button {
-  min-height: 44px;
+  min-height: 46px;
   color: #fff;
-  background: #9b3519;
-  border: 1px solid #9b3519;
+  background: #b8320a;
+  border: 1px solid #b8320a;
 }
 .pro-buy.button:hover:not(:disabled) {
-  background: #762812;
-  border-color: #762812;
+  background: #962807;
+  border-color: #962807;
 }
 .pro-verification {
   margin-block: .8rem;

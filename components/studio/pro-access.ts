@@ -7,6 +7,8 @@ export type ProStatus = {
   available: boolean;
   mode?: "test" | "prod";
   state: "none" | "pending" | "active" | "closed" | "expired" | "revoked";
+  signedIn?: boolean;
+  accountEmail?: string;
   expiresAt?: string;
   remainingDays?: number;
   restoreAvailable?: boolean;

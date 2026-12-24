@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import worker from '../worker.mjs';
 import { fixture, origin } from './pro-payment-fixture.mjs';
 
 const test = fixture();
@@ -283,5 +284,177 @@ try {
     }
     assert.equal((await restore(throttled, 'verify', { email: 'attempts@example.test', code: valid })).status, 400);
     console.log('Passed signed payments, first-purchase verification, legacy recovery and email restore including best pass, isolated devices, expiry, replay, rates, refunds and chargebacks.');
+  }
+
+  // Google OAuth 2.0, buyerEmail + billingDetail pre-fill, 1-click $7.99 first-purchase,
+  // cross-device Pro sync, sign-out isolation, and legacy receipt auto-sync.
+  {
+    const oauthEnv = {
+      ...test.env,
+      GOOGLE_CLIENT_ID: '1234567890-testclient.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'GOCSPX-testsecretvalue',
+    };
+    const authReq = (path, { method = 'GET', cookies = [], headers = {}, body, cf } = {}) => {
+      const req = new Request(origin + path, {
+        method,
+        headers: {
+          origin,
+          'X-WMRN-Test-Access': oauthEnv.WMRN_PRO_TEST_ACCESS,
+          ...(cookies.length ? { cookie: cookies.join('; ') } : {}),
+          ...headers,
+        },
+        body,
+      });
+      if (cf) Object.defineProperty(req, 'cf', { value: cf });
+      return worker.fetch(req, oauthEnv);
+    };
+    const extractCookies = (res) => (res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get('set-cookie')].filter(Boolean))
+      .map((line) => line.split(';')[0])
+      .filter((pair) => !pair.endsWith('='));
+
+    // 1. Auth config & open-redirect protection
+    const cfgRes = await authReq('/api/auth/config');
+    assert.equal(cfgRes.status, 200);
+    assert.deepEqual(await cfgRes.json(), { sign_in_ready: true, mode: 'google' });
+
+    const startRes = await authReq('/api/auth/google/start?returnTo=//evil.example.com/phish&plan=year');
+    assert.equal(startRes.status, 302);
+    const googleUrl = new URL(startRes.headers.get('location'));
+    assert.equal(googleUrl.origin, 'https://accounts.google.com');
+    assert.equal(googleUrl.searchParams.get('code_challenge_method'), 'S256');
+    const oauthState = googleUrl.searchParams.get('state');
+    const oauthNonce = googleUrl.searchParams.get('nonce');
+    const stateCookies = extractCookies(startRes);
+    assert(stateCookies.some((c) => c.startsWith('wmrn_oauth_state=')));
+
+    // Mock Google token + userinfo endpoints alongside Waffo mock
+    const prevFetch = globalThis.fetch;
+    let mockGoogleUser = { sub: 'sub-google-001', email: 'google.buyer@gmail.com', email_verified: true, name: 'Google Buyer', picture: 'https://lh3.googleusercontent.com/avatar.png' };
+    globalThis.fetch = async (url, options) => {
+      const u = new URL(url);
+      if (u.origin === 'https://oauth2.googleapis.com' && u.pathname === '/token') {
+        const idPayload = Buffer.from(JSON.stringify({ aud: oauthEnv.GOOGLE_CLIENT_ID, nonce: oauthNonce })).toString('base64url');
+        return Response.json({ access_token: 'ya29.mock-access', id_token: `hdr.${idPayload}.sig` });
+      }
+      if (u.origin === 'https://openidconnect.googleapis.com' && u.pathname === '/v1/userinfo') {
+        return Response.json(mockGoogleUser);
+      }
+      return prevFetch(url, options);
+    };
+    try {
+      const cbRes = await authReq(`/api/auth/google/callback?code=mockcode&state=${oauthState}`, { cookies: stateCookies });
+      assert.equal(cbRes.status, 303);
+      // Open redirect sanitized back to '/' with auto_checkout=year preserved!
+      assert.equal(cbRes.headers.get('location'), '/?auto_checkout=year');
+      const authCookies = extractCookies(cbRes);
+      assert(authCookies.some((c) => c.startsWith('__Host-wmrn-auth=')));
+      assert(authCookies.some((c) => c === 'shipsite_session_hint=1'));
+
+      // 2. /api/auth/me reflects signed-in user, free plan initially
+      const meFree = await (await authReq('/api/auth/me', { cookies: authCookies })).json();
+      assert.equal(meFree.signedIn, true);
+      assert.equal(meFree.user.email, 'google.buyer@gmail.com');
+      assert.equal(meFree.plan, 'free');
+
+      // 3. Google-signed-in status immediately marks firstMonth as 'eligible' (zero 8-digit code!)
+      const stBefore = await (await authReq('/api/_site/pro/status', { cookies: authCookies })).json();
+      assert.equal(stBefore.signedIn, true);
+      assert.equal(stBefore.firstMonth, 'eligible');
+
+      // 4. 1-click Google-signed-in checkout for 365-day pass passes buyerEmail + billingDetail.country!
+      const ckYear = await authReq('/api/_site/pro/checkout', {
+        method: 'POST',
+        cookies: authCookies,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: 'year' }),
+        cf: { country: 'US' },
+      });
+      assert.equal(ckYear.status, 200);
+      const [yearRef, yearOrder] = [...orders].at(-1);
+      assert.equal(yearOrder.body.productId, oauthEnv.WAFFO_PRODUCT_ID_365D);
+      assert.equal(yearOrder.body.priceSnapshot.amount, '59.99');
+      assert.equal(yearOrder.body.buyerEmail, 'google.buyer@gmail.com');
+      assert.deepEqual(yearOrder.body.billingDetail, { country: 'US', isBusiness: false });
+      assert.equal(yearOrder.body.promotionCode, undefined);
+
+      // Settle webhook and verify cross-device sync + sign-out isolation
+      assert.equal((await send(payment(yearRef))).status, 200);
+      const mePro = await (await authReq('/api/auth/me', { cookies: authCookies })).json();
+      assert.equal(mePro.plan, 'pro');
+      assert.equal(mePro.pro.active, true);
+      assert.equal(mePro.pro.remainingDays, 365);
+
+      // Sign out on Device A: browser cookie alone must NOT reveal Google-bound Pro order
+      const proCookie = extractCookies(ckYear).filter((c) => c.startsWith('__Host-wmrn-pro='));
+      const logoutRes = await authReq('/api/auth/logout', { method: 'POST', cookies: authCookies, headers: { 'x-requested-with': 'fetch' } });
+      assert.equal(logoutRes.status, 200);
+      const stSignedOut = await (await authReq('/api/_site/pro/status', { cookies: proCookie })).json();
+      assert.equal(stSignedOut.state, 'none');
+
+      // 5. Google-signed-in 1-click $7.99 first-month checkout (no email code!)
+      mockGoogleUser = { sub: 'sub-google-002', email: 'fresh.first@gmail.com', email_verified: true, name: 'Fresh Buyer', picture: null };
+      const s2 = await authReq('/api/auth/google/start?returnTo=/pricing/?offer=first-month&plan=month');
+      const g2 = new URL(s2.headers.get('location'));
+      const st2 = g2.searchParams.get('state');
+      const nonce2 = g2.searchParams.get('nonce');
+      // Patch nonce in mock for this flow
+      const prevFetch2 = globalThis.fetch;
+      globalThis.fetch = async (url, options) => {
+        const u = new URL(url);
+        if (u.origin === 'https://oauth2.googleapis.com' && u.pathname === '/token') {
+          const idPayload = Buffer.from(JSON.stringify({ aud: oauthEnv.GOOGLE_CLIENT_ID, nonce: nonce2 })).toString('base64url');
+          return Response.json({ access_token: 'ya29.mock-access-2', id_token: `hdr.${idPayload}.sig` });
+        }
+        return prevFetch2(url, options);
+      };
+      const cb2 = await authReq(`/api/auth/google/callback?code=mock2&state=${st2}`, { cookies: extractCookies(s2) });
+      assert.equal(cb2.headers.get('location'), '/pricing/?offer=first-month&auto_checkout=month');
+      const cookies2 = extractCookies(cb2);
+      const ckFirst = await authReq('/api/_site/pro/checkout', {
+        method: 'POST',
+        cookies: cookies2,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: 'month', firstMonth: true }),
+      });
+      assert.equal(ckFirst.status, 200);
+      const ckFirstBody = await ckFirst.json();
+      assert.equal(ckFirstBody.firstMonthOrderPrice, '7.99');
+      const [firstRef, firstOrder] = [...orders].at(-1);
+      assert.equal(firstOrder.body.buyerEmail, 'fresh.first@gmail.com');
+      assert(firstOrder.body.promotionCode);
+      assert.equal((await send(payment(firstRef))).status, 200);
+
+      // 6. Legacy pre-Google anonymous order auto-restored on Google sign-in without any email code!
+      const legacyToken = await session();
+      assert.equal((await request('checkout', { token: legacyToken, body: JSON.stringify({ plan: 'month' }) })).status, 200);
+      const [legacyRef, legacyFacts] = [...orders].at(-1);
+      legacyFacts.emailOverride = 'legacy.owner@gmail.com';
+      assert.equal((await send(payment(legacyRef))).status, 200);
+      // Clear buyer_email in DB to prove Waffo receipt lookup also catches truly pre-migration orders!
+      database.prepare('UPDATE pro_orders SET user_id=NULL, buyer_email=NULL WHERE id=?').run(legacyRef);
+
+      mockGoogleUser = { sub: 'sub-google-legacy', email: 'legacy.owner@gmail.com', email_verified: true, name: 'Legacy Owner', picture: null };
+      const s3 = await authReq('/api/auth/google/start?returnTo=/pricing/');
+      const g3 = new URL(s3.headers.get('location'));
+      const st3 = g3.searchParams.get('state');
+      const nonce3 = g3.searchParams.get('nonce');
+      globalThis.fetch = async (url, options) => {
+        const u = new URL(url);
+        if (u.origin === 'https://oauth2.googleapis.com' && u.pathname === '/token') {
+          const idPayload = Buffer.from(JSON.stringify({ aud: oauthEnv.GOOGLE_CLIENT_ID, nonce: nonce3 })).toString('base64url');
+          return Response.json({ access_token: 'ya29.mock-access-3', id_token: `hdr.${idPayload}.sig` });
+        }
+        return prevFetch2(url, options);
+      };
+      const cb3 = await authReq(`/api/auth/google/callback?code=mock3&state=${st3}`, { cookies: extractCookies(s3) });
+      const cookies3 = extractCookies(cb3);
+      const meLegacy = await (await authReq('/api/auth/me', { cookies: cookies3 })).json();
+      assert.equal(meLegacy.plan, 'pro');
+      assert.equal(meLegacy.pro.active, true);
+      assert.equal(meLegacy.pro.remainingDays, 30);
+      console.log('Passed Google OAuth 2.0 PKCE, buyerEmail/billingDetail pre-fill, 1-click $7.99 first-purchase, cross-device sync, sign-out isolation, and legacy order auto-restore.');
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
   }
 } finally { test.close(); }

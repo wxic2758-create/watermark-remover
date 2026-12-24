@@ -35,14 +35,38 @@ export function firstMonthBrowser(config, owner) {
     WHERE mode=? AND owner_hash=? AND verified_at>?`).bind(config.mode, owner, Date.now() - verifiedWindow).first();
 }
 
-export function priorPayment(config, owner) {
+export function priorPayment(config, owner, userId = null) {
+  if (userId && owner) {
+    return config.db.prepare(`SELECT 1 FROM pro_orders
+      WHERE mode=? AND (owner_hash=? OR user_id=?) AND (paid_at IS NOT NULL OR state='revoked') LIMIT 1`)
+      .bind(config.mode, owner, userId).first();
+  }
+  if (userId) {
+    return config.db.prepare(`SELECT 1 FROM pro_orders
+      WHERE mode=? AND user_id=? AND (paid_at IS NOT NULL OR state='revoked') LIMIT 1`)
+      .bind(config.mode, userId).first();
+  }
   return config.db.prepare(`SELECT 1 FROM pro_orders
     WHERE mode=? AND owner_hash=? AND (paid_at IS NOT NULL OR state='revoked') LIMIT 1`).bind(config.mode, owner).first();
 }
 
-export async function firstMonthStatus(config, owner, order) {
+export async function firstMonthStatus(config, owner, order, user = null) {
   if (['creating', 'pending'].includes(order?.state) || order?.paid_at || order?.state === 'revoked' ||
-      (owner && await priorPayment(config, owner))) return 'ineligible';
+      ((owner || user?.id) && await priorPayment(config, owner, user?.id))) return 'ineligible';
+  if (user?.email) {
+    const email = cleanEmail(user.email, 64);
+    if (email) {
+      const emailHash = emailKey(config, email);
+      const [claimed, rejected] = await Promise.all([
+        config.db.prepare(`SELECT 1 FROM pro_orders
+          WHERE mode=? AND first_email_hash=? AND (state IN ('creating','pending','paid','expired','revoked') OR first_hold_until>?) LIMIT 1`)
+          .bind(config.mode, emailHash, Date.now()).first(),
+        config.db.prepare(`SELECT 1 FROM pro_email_codes WHERE mode=? AND email_hash=? AND rejected=1 LIMIT 1`)
+          .bind(config.mode, emailHash).first(),
+      ]);
+      return claimed || rejected ? 'ineligible' : 'eligible';
+    }
+  }
   const verified = owner ? await firstMonthBrowser(config, owner) : null;
   if (!verified) return 'verify';
   if (verified.rejected) return 'ineligible';

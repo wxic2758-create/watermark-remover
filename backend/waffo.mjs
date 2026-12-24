@@ -46,7 +46,13 @@ async function firstMonthCode(config, order, email) {
   return promotionCode.code;
 }
 
-export async function checkout(config, order, amount = '4.99', email) {
+export async function checkout(config, order, amount = '4.99', options = null) {
+  const promoEmail = typeof options === 'string' ? options : (options?.promoEmail || null);
+  const rawBuyerEmail = typeof options === 'string' ? options : (options?.buyerEmail || options?.promoEmail || null);
+  const buyerEmail = typeof rawBuyerEmail === 'string' && rawBuyerEmail.length <= 64 ? rawBuyerEmail : null;
+  const country = typeof options === 'object' && options?.country &&
+    /^[A-Z]{2}$/.test(options.country) && !['XX', 'T1'].includes(options.country)
+    ? options.country : null;
   const { store } = await post(config, '/v1/graphql', {
     query: `query($id: String!) { store(id: $id) { id website prodEnabled
       onetimeProducts { id status prices { currency priceInfo { amount taxCategory } } }
@@ -62,22 +68,24 @@ export async function checkout(config, order, amount = '4.99', email) {
   if (store?.id !== config.store || !websiteMatches ||
       (config.mode === 'prod' && store.prodEnabled !== true) || product?.status !== 'active' ||
       price?.amount !== amount || price.taxCategory !== 'saas') throw new Error('Unexpected storefront or product');
-  const promotionCode = email ? await firstMonthCode(config, order, email) : null;
+  const promotionCode = promoEmail ? await firstMonthCode(config, order, promoEmail) : null;
   const data = await post(config, '/v1/actions/checkout/create-session', {
     productId: order.product_id,
     currency: 'USD',
     priceSnapshot: { amount, taxIncluded: false, taxCategory: 'saas' },
     language: 'en',
-    expiresInSeconds: email ? 600 : 1800,
+    expiresInSeconds: promoEmail ? 600 : 1800,
     allowPromotionCodes: false,
-    ...(email ? { buyerEmail: email, promotionCode } : {}),
+    ...(buyerEmail ? { buyerEmail } : {}),
+    ...(promotionCode ? { promotionCode } : {}),
+    ...(country ? { billingDetail: { country, isBusiness: false } } : {}),
     orderMerchantExternalId: order.id,
     metadata: { wmrnOrder: order.id, wmrnProduct: order.product_id },
     successUrl: `${config.origin}/pricing/?pro=return#pro`,
   });
   const url = new URL(data.checkoutUrl);
   const expires = Date.parse(data.expiresAt);
-  if (!hosted.has(url.origin) || url.username || url.password ||
+  if ((!hosted.has(url.origin) && !(config.localSim && url.origin === config.origin)) || url.username || url.password ||
       !/^cs_[a-f0-9-]{36}$/i.test(data.sessionId) || !url.pathname.endsWith('/' + data.sessionId) ||
       !Number.isFinite(expires) || expires <= Date.now() || expires > Date.now() + 1860000) {
     throw new Error('Unexpected checkout session');

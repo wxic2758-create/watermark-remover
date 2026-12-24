@@ -250,14 +250,11 @@ async function advancedFlow(browser, config, tag, count) {
       await month.waitFor();
       assert(await month.isChecked());
       await p.getByRole("radio", { name: /7 days/ }).check();
-      await button(p, "Get 7 days for $4.99 USD").click();
-      const link = p.getByRole("link", { name: "Continue to Waffo checkout" });
-      await link.waitFor();
-      await capture(p, tag + "-checkout");
       const popup = p.waitForEvent("popup");
-      await link.click();
+      await button(p, "Pay $4.99 USD · 7-day Pro").click();
       const cashier = await popup;
       await cashier.getByText("Simulated checkout").waitFor();
+      await capture(p, tag + "-checkout");
       const ref = [...payments.orders.keys()].at(-1);
       const receipt = `sandbox-${tag}@example.test`;
       payments.orders.get(ref).emailOverride = receipt;
@@ -272,7 +269,7 @@ async function advancedFlow(browser, config, tag, count) {
       try {
         const second = mirror.page;
         await mirror.start("/pricing/");
-        await second.getByRole("link", { name: "Restore Pro", exact: true }).first().click();
+        await second.getByRole("button", { name: "Restore older email order", exact: true }).first().click();
         await capture(second, tag + "-restore-email");
         await second.getByLabel("Payment email").fill(receipt);
         await button(second, "Send email code").click();
@@ -414,8 +411,11 @@ async function multiQueueFlow(browser, config, tag) {
     const checkoutsBefore = payments.checkoutCount;
     const week = p.getByRole("radio", { name: /7 days/ });
     await week.check();
-    await button(p, "Get 7 days for $4.99 USD").click();
-    await p.getByRole("link", { name: "Continue to Waffo checkout" }).waitFor();
+    const popup = p.waitForEvent("popup");
+    await button(p, "Pay $4.99 USD · 7-day Pro").click();
+    const cashier = await popup;
+    await cashier.getByText("Simulated checkout").waitFor();
+    await cashier.close();
     const ref = [...payments.orders.keys()].at(-1);
     assert.equal((await payments.send(payments.payment(ref))).status, 200);
     await button(p, "Check payment status").click();

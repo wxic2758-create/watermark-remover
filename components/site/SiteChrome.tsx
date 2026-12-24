@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Menu, Share2, X, ArrowUpRight, ShieldCheck } from "lucide-react";
 import { copy as t } from "@/lib/ui-strings";
 import { ShareDialog } from "../studio/Share";
+import { HeaderAccount } from "../studio/HeaderAccount";
 
 export function Brand() {
   return (
@@ -73,9 +74,11 @@ export function HeaderContents({ path }: { path: string }) {
             {t.batch}
           </a>
           <a href="/#faq">{t.faq}</a>
+          <HeaderAccount layout="menu" onAction={() => toggle(false)} />
         </nav>
         <div className="header-actions">
           <a className="nav-price" href="/pricing/" aria-current={path === "/pricing/" ? "page" : undefined}>Pricing</a>
+          <HeaderAccount layout="header" />
           <button
             type="button"
             className="share-tool"
@@ -125,6 +128,7 @@ export function SiteFooter() {
             <strong>Support</strong>
             <a href="/about/">{t.about}</a>
             <a href="/pricing/">{t.pricing}</a>
+            <a href="/pricing/#restore-pro">Restore older order</a>
             <a href="/#faq">{t.faq}</a>
             <a href="/contact/">{t.contact}</a>
           </nav>
