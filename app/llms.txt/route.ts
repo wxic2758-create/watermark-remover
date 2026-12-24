@@ -54,7 +54,6 @@ export function GET() {
     "",
     "## Companion Image Tools",
     "",
-    "- [DeWatermarkNow](https://dewatermarknow.com/) — Cloud AI watermark removal & Pro HD photo upscaler for full-frame overlays, complex backgrounds, or high-resolution upscaling.",
     "- [CompressBox](https://compressbox.app/) — Private in-browser PNG/JPG compressor & exact-KB image resizer for optimizing full-size repaired exports and batch ZIP outputs.",
     "",
   ].join("\n");

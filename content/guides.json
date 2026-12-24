@@ -73,9 +73,9 @@
             "cells": [
               "Full-frame dense overlay over faces or complex scenes",
               "Repair Lab Benchmarks & Limitations",
-              "Inspect limits or use DeWatermarkNow cloud AI",
+              "Inspect Repair Lab limits + multi-pass tight Brush",
               "Single or batch",
-              "Local averages 75.8% RGB drop; cloud AI handles occluded subjects"
+              "Local averages 75.8% RGB drop; occluded subjects may need manual retouching"
             ]
           }
         ]
@@ -83,8 +83,8 @@
     },
     {
       "id": "downstream-tools",
-      "title": "Upstream and downstream image tools",
-      "body": "When a photo needs cloud-based reconstruction beyond local patch matching—or needs exact-KB file compression after lossless PNG export—pair WatermarkRemoverNow with our companion browser tools: [DeWatermarkNow](https://dewatermarknow.com/) for cloud AI watermark removal and Pro HD upscaling, and [CompressBox](https://compressbox.app/) for private in-browser PNG/JPG compression and exact-KB resizing."
+      "title": "Downstream image optimization",
+      "body": "WatermarkRemoverNow exports full-resolution PNG, JPEG, WebP, and ZIP archives so you never lose image quality during watermark removal. When a marketplace, CMS, or email workflow requires a strict kilobyte cap after lossless export, pair WatermarkRemoverNow with [CompressBox](https://compressbox.app/) for private in-browser PNG/JPG compression and exact-KB image resizing."
     }
   ],
   "faq": [

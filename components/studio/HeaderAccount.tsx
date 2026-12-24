@@ -65,22 +65,7 @@ const headerAccountCss = `.header-acct{position:relative;display:inline-flex;ali
 .acct-menu-item.primary-item:hover{background:#34322e}
 .acct-menu-item.muted-item{font-size:12.5px;color:#57534c}
 .mobile-acct-block{display:none}
-.nav-price-mobile{display:none}
-@media (max-width:740px){
-  .header-inner{gap:6px}
-  .header-actions{gap:4px}
-  .header-actions:has(.header-acct) .nav-price{display:none}
-  .header-inner:has(.header-acct) .brand{font-size:clamp(13px,3.45vw,16px)}
-  .header-inner:has(.header-acct) .brand svg{width:24px;height:24px}
-  .header-inner .share-tool{min-width:34px;min-height:34px;padding:6px}
-  .header-inner .mobile-menu{width:34px;height:34px}
-  .acct-signin{min-height:34px;padding:0 11px;font-size:12.5px;gap:0}
-  .acct-signin svg{display:none}
-  .acct-trigger{min-height:34px;padding:2px 6px 2px 3px;gap:4px;max-width:112px}
-  .acct-avatar{width:22px;height:22px;font-size:10.5px}
-  .acct-pro-pill{padding:2px 6px;font-size:10.5px}
-  .acct-name{display:none}
-  .primary-nav.expanded .nav-price-mobile{display:block}
+@media (max-width:820px){
   .primary-nav.expanded .mobile-acct-block{display:grid;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
   .mobile-acct-head{display:flex;align-items:center;gap:9px;font-size:13px}
   .mobile-acct-head>div{display:grid;min-width:0;flex:1}
@@ -89,8 +74,20 @@ const headerAccountCss = `.header-acct{position:relative;display:inline-flex;ali
   .mobile-acct-links :is(a,button){display:block;padding:8px 0;text-align:left;font-size:14px;font-weight:600;color:var(--ink)}
   .mobile-acct-btn{width:100%}
 }
+@media (max-width:740px){
+  .header-inner{gap:8px}
+  .header-actions{gap:8px}
+  .header-inner:has(.header-acct) .brand{font-size:clamp(13px,3.45vw,16px)}
+  .header-inner:has(.header-acct) .brand svg{width:24px;height:24px}
+  .header-inner .mobile-menu{width:36px;height:36px}
+  .acct-signin{min-height:36px;padding:0 12px;font-size:12.5px;gap:5px}
+  .acct-trigger{min-height:36px;padding:2px 8px 2px 4px;gap:5px;max-width:128px}
+  .acct-avatar{width:24px;height:24px;font-size:11px}
+  .acct-pro-pill{padding:2px 6px;font-size:10.5px}
+  .acct-name{display:none}
+}
 @media (max-width:390px){
-  .acct-signin{min-width:34px;padding:0 7px}
+  .acct-signin{min-width:36px;padding:0 9px;gap:0}
   .acct-signin svg{display:block}
   .acct-signin-label{display:none}
 }`;
@@ -258,7 +255,6 @@ export function HeaderAccount({ layout = "header", onAction }: { layout?: "heade
     if (layout === "menu") {
       return (
         <div className="mobile-acct-block" data-shipsite-account="signed-out">
-          <a className="nav-price-mobile" href="/pricing/" onClick={onAction}>Pricing</a>
           <button type="button" className="button subtle small mobile-acct-btn" data-shipsite-google-login="true" onClick={startSignIn}>
             <User size={15} strokeWidth={2.2} aria-hidden="true" />
             <span>Sign in with Google</span>
@@ -294,7 +290,6 @@ export function HeaderAccount({ layout = "header", onAction }: { layout?: "heade
           {pro.active && <span className="acct-pro-pill">Pro · {pro.remainingDays}d</span>}
         </div>
         <div className="mobile-acct-links">
-          <a href="/pricing/" onClick={onAction}>Pricing</a>
           {pro.active
             ? <a href="/#pro-access" onClick={onAction}>Open Pro workspace</a>
             : <a href="/pricing/" onClick={onAction}>Upgrade to Pro</a>}
