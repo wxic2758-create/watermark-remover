@@ -5,11 +5,19 @@ type StudyStep = 'selection_size'|'free_second_batch'|'repeat_editor'|'logo_prev
 export type Audience = 'file' | 'sample' | 'pricing';
 export type OfferSource = 'second_batch' | 'over_limit' | 'batch_logo' | 'pricing' | 'editor';
 
+function privacyBlocked() {
+  if (typeof navigator === 'undefined') return true;
+  const nav = navigator as Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string };
+  const win = window as Window & { doNotTrack?: string };
+  return nav.globalPrivacyControl === true ||
+    document.documentElement?.dataset?.privacySignal === '1' ||
+    [navigator.doNotTrack, nav.msDoNotTrack, win.doNotTrack].some(v => /^(?:1|yes)$/i.test(String(v || '')));
+}
+
 export function studyAllowed() {
   try {
     return location.origin === 'https://watermarkremovernow.com' &&
-      ![navigator.doNotTrack, (window as Window & {doNotTrack?: string}).doNotTrack].some(v => v === '1' || v === 'yes') &&
-      !(navigator as Navigator & {globalPrivacyControl?: boolean}).globalPrivacyControl &&
+      !privacyBlocked() &&
       localStorage.getItem('wmrn.replay.v2') !== 'deny';
   } catch {
     return false;
@@ -41,7 +49,7 @@ export function rememberEditorUse() {
 }
 export function conversion(name:Step, fields:Props = {}) {
   if (typeof window === 'undefined' || location.origin !== 'https://watermarkremovernow.com' ||
-      ['yes','1'].includes(navigator.doNotTrack || '') || (navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl) return;
+      privacyBlocked()) return;
   try {
     const props:Props={...fields};
     if (navigator.webdriver || new URLSearchParams(location.search).get('qa_probe') === '1') props.probe=1;

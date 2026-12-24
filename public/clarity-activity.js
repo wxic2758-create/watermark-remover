@@ -3,7 +3,8 @@
   const project = 'zqp84j69lw';
   const choiceV3 = 'wmrn.replay.v2';
   const privacySignal = () => navigator.globalPrivacyControl === true ||
-    [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(value => value === '1' || value === 'yes');
+    document.documentElement.dataset.privacySignal === '1' ||
+    [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(value => /^(?:1|yes)$/i.test(String(value || '')));
   if (window !== window.top || location.origin !== origin || !/^[a-z0-9]+$/.test(project || '')) return;
   let availability;
   let started = false;

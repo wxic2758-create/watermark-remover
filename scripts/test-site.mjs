@@ -89,6 +89,19 @@ async function crawler() {
   const actual = await worker.fetch(new Request(base + "/"), production);
   assert(!actual.headers.has("x-robots-tag"));
   assert.equal(actual.headers.get("cache-control"), "private, max-age=120, must-revalidate");
+  assert.match(actual.headers.get("vary") || "", /\bDNT\b/);
+  assert.match(actual.headers.get("vary") || "", /\bSec-GPC\b/);
+  const htmlEnv = {
+    SHIPSITE_ENVIRONMENT: "production",
+    ASSETS: { fetch: async () => new Response('<html lang="en"><body>ok</body></html>', { headers: { "Content-Type": "text/html; charset=utf-8" } }) },
+  };
+  for (const [header, value] of [["DNT", "1"], ["DNT", "yes"], ["Sec-GPC", "1"]]) {
+    const privateRes = await worker.fetch(new Request(base + "/", { headers: { [header]: value } }), htmlEnv);
+    assert.equal(privateRes.headers.get("cache-control"), "private, no-store");
+    assert.match(await privateRes.text(), /^<html data-privacy-signal="1" lang="en">/);
+  }
+  const normalHtml = await worker.fetch(new Request(base + "/"), htmlEnv);
+  assert(!(await normalHtml.text()).includes("data-privacy-signal"));
   for (const path of ["/?retry=1", "/?source=invite", "/repair-lab/"]) {
     const other = await worker.fetch(new Request(base + path), production);
     assert(!other.headers.has("cache-control"));
@@ -125,17 +138,23 @@ async function analytics() {
     (src) => src.startsWith("if(location.hostname") && src.includes("navigator.globalPrivacyControl"),
   );
   assert(bootstrap, "missing production bootstrap");
-  for (const [host, globalPrivacyControl, enabled, readyState] of [
-    [config.domain, false, true, "loading"],
-    [config.domain, false, true, "complete"],
-    [config.domain, true, false, "loading"],
-    ["127.0.0.1", false, false, "loading"],
+  for (const [host, nav, winDnt, headerSignal, enabled, readyState] of [
+    [config.domain, { globalPrivacyControl: false }, undefined, undefined, true, "loading"],
+    [config.domain, { globalPrivacyControl: false }, undefined, undefined, true, "complete"],
+    [config.domain, { globalPrivacyControl: true }, undefined, undefined, false, "loading"],
+    [config.domain, { globalPrivacyControl: false, doNotTrack: "1" }, undefined, undefined, false, "loading"],
+    [config.domain, { globalPrivacyControl: false, doNotTrack: "yes" }, undefined, undefined, false, "loading"],
+    [config.domain, { globalPrivacyControl: false, msDoNotTrack: "1" }, undefined, undefined, false, "loading"],
+    [config.domain, { globalPrivacyControl: false }, "1", undefined, false, "loading"],
+    [config.domain, { globalPrivacyControl: false }, undefined, "1", false, "loading"],
+    ["127.0.0.1", { globalPrivacyControl: false }, undefined, undefined, false, "loading"],
   ]) {
     const tags = [];
     let afterLoad;
     const sandbox = {
       location: new URL("https://" + host + "/spot-the-stamp/?private=abc#spot=pet&ms=2432"),
-      navigator: { globalPrivacyControl },
+      navigator: nav,
+      doNotTrack: winDnt,
       addEventListener(type, listener, options) {
         assert.equal(type, "load");
         assert.equal(options.once, true);
@@ -143,6 +162,7 @@ async function analytics() {
       },
       document: {
         readyState,
+        documentElement: { dataset: headerSignal ? { privacySignal: headerSignal } : {} },
         referrer: "https://example.test/entry/?private=abc#spot=pet",
         createElement: () => ({}),
         head: { appendChild: (node) => tags.push(node) },

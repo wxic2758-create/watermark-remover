@@ -119,6 +119,10 @@ export function cacheControlFor(pathname, status) {
   return null;
 }
 
+export function hasPrivacyHeader(request) {
+  return /^(?:1|yes)$/i.test(request.headers.get("DNT") || "") || request.headers.get("Sec-GPC") === "1";
+}
+
 export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname === '/api/_site/events') return recordConversion(request,env);
@@ -137,7 +141,7 @@ export default {
     if (incoming.pathname.startsWith("/api/_site/pro/")) return pro(request, env);
     if(new URL(request.url).pathname === "/api/_site/contact") return contact(request,env);
     if (incoming.pathname === '/api/clarity-permission' && incoming.origin === 'https://watermarkremovernow.com' && env.SHIPSITE_ENVIRONMENT === 'production') {
-      const blocked = /^(?:1|yes)$/i.test(request.headers.get('DNT') || '') || request.headers.get('Sec-GPC') === '1';
+      const blocked = hasPrivacyHeader(request);
       const country = request.cf?.country;
       const requiresConsent = new Set('AT BE BG BR CA CH CN CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT JP KR LI LT LU LV MT NL NO PL PT RO SE SI SK'.split(' '));
       const defaultAllowed = /^[A-Z]{2}$/.test(country || '') && country !== 'XX' &&
@@ -203,6 +207,28 @@ export default {
       }
     }
     const status = permanentRedirectStatus(response.status);
-    return new Response(response.body, { status, statusText: status === response.status ? response.statusText : "Permanent Redirect", headers });
+    const isHtml = response.status === 200 && (headers.get("Content-Type") ?? "").toLowerCase().includes("text/html");
+    const privacyBlocked = isHtml && hasPrivacyHeader(request);
+    if (isHtml) {
+      const vary = headers.get("Vary");
+      const varyValues = new Set((vary ? vary.split(",") : []).map((v) => v.trim()).filter(Boolean));
+      varyValues.add("DNT");
+      varyValues.add("Sec-GPC");
+      headers.set("Vary", [...varyValues].join(", "));
+    }
+    let body = response.body;
+    if (privacyBlocked) {
+      headers.set("Cache-Control", "private, no-store");
+      headers.delete("Content-Encoding");
+      headers.delete("Content-Length");
+      headers.delete("ETag");
+      if (request.method === "HEAD") {
+        body = null;
+      } else {
+        const html = await response.text();
+        body = html.replace(/<html\b/i, '<html data-privacy-signal="1"');
+      }
+    }
+    return new Response(body, { status, statusText: status === response.status ? response.statusText : "Permanent Redirect", headers });
   },
 };

@@ -106,7 +106,9 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
       {ga4 && (
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(location.hostname==='watermarkremovernow.com' && !navigator.globalPrivacyControl && !['1','yes'].includes(navigator.doNotTrack)){
+            __html: `if(location.hostname==='watermarkremovernow.com' && !navigator.globalPrivacyControl &&
+     document.documentElement?.dataset?.privacySignal!=='1' &&
+     ![navigator.doNotTrack,navigator.msDoNotTrack,window.doNotTrack].some(value=>/^(?:1|yes)$/i.test(String(value||'')))){
      window.dataLayer=window.dataLayer||[];
      window.gtag=function(){window.dataLayer.push(arguments)};
      const fields={page_location:location.origin+location.pathname,page_referrer:document.referrer.split(/[?#]/)[0],allow_google_signals:false,allow_ad_personalization_signals:false};
