@@ -79,7 +79,7 @@ export default function Home(p: NativeRouteProps) {
           <div className="steps-row">
             {how.steps?.map((s, i) => (
               <article key={s.title}>
-                <div className={"step-photo step-" + i}>
+                <div className={"step-photo step-" + i} aria-hidden="true">
                   <SectionPhoto sample="studio" />
                   {i < 2 && <span className="step-stamp">SAMPLE</span>}
                   {i === 0 && (

@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from "react";
 import { sizeBand, study, type Audience, type OfferSource } from "@/lib/conversion";
+import { track } from "./events";
 import { Modal } from "./Modal";
 import PricingCards from "./PricingCards";
 import { editorUpgradeStyles } from "./editor-upgrade-styles";
@@ -47,6 +48,18 @@ function UpgradeModal({ children, styleName = "", ...props }: ComponentProps<typ
 export default function ProOffer(props: OfferProps & { close: () => void; general?: boolean; restoreOnly?: boolean }) {
   const [firstMonth, setFirstMonth] = useState(false);
   const status = useRef<ProStatus | undefined>(undefined);
+  const trackedUpgrade = useRef(false);
+  const trackedFirstOffer = useRef(false);
+  useEffect(() => {
+    if (props.restoreOnly || trackedUpgrade.current) return;
+    trackedUpgrade.current = true;
+    track("upgrade_modal_open");
+  }, [props.restoreOnly]);
+  useEffect(() => {
+    if (!firstMonth || trackedFirstOffer.current) return;
+    trackedFirstOffer.current = true;
+    track("first_offer_open");
+  }, [firstMonth]);
   function dismiss() {
     const current = status.current;
     if (current && current.state !== "pending" &&
@@ -84,7 +97,13 @@ export default function ProOffer(props: OfferProps & { close: () => void; genera
   </UpgradeModal>;
 }
 
+let pricingViewTracked = false;
 export function PricingOffer() {
+  useEffect(() => {
+    if (pricingViewTracked) return;
+    pricingViewTracked = true;
+    track("pricing_view");
+  }, []);
   return <div id="pro"><div id="restore-pro"><Offer source="pricing" audience="pricing" /></div></div>;
 }
 

@@ -1,5 +1,6 @@
-// Only predefined action names pass through. No photo, filename, text field,
-// clipboard content, mask, timing result or user-supplied URL is recorded.
+// Only predefined action names and allowlisted enum parameters pass through.
+// No photo, filename, text field, clipboard content, mask, timing result,
+// email or user-supplied URL is recorded.
 export type Action =
   | "demo_compare"
   | "try_sample"
@@ -16,6 +17,7 @@ export type Action =
   | "corner_suggested"
   | "auto_preview"
   | "auto_undo"
+  | "auto_detect_found"
   | "text_scan"
   | "corner_manual"
   | "mask_saved"
@@ -35,10 +37,32 @@ export type Action =
   | "challenge_to_editor"
   | "invite_visit"
   | "trace_text"
-  | "repair_cancel";
-export function track(action: Action) {
-  const w = window as Window & { gtag?: (type: "event", name: Action) => void };
-  w.gtag?.("event", action);
+  | "repair_cancel"
+  | "pricing_view"
+  | "upgrade_modal_open"
+  | "first_offer_open"
+  | "google_signin_start"
+  | "google_signin_success"
+  | "checkout_start";
+
+export type TrackParams = Record<string, string | number | boolean>;
+
+function privacyBlocked() {
+  if (typeof navigator === "undefined" || typeof window === "undefined") return true;
+  const nav = navigator as Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string };
+  const win = window as Window & { doNotTrack?: string };
+  return (
+    nav.globalPrivacyControl === true ||
+    document.documentElement?.dataset?.privacySignal === "1" ||
+    [navigator.doNotTrack, nav.msDoNotTrack, win.doNotTrack].some((v) => /^(?:1|yes)$/i.test(String(v || "")))
+  );
+}
+
+export function track(action: Action, params?: TrackParams) {
+  if (privacyBlocked()) return;
+  const w = window as Window & { gtag?: (...args: unknown[]) => void };
+  if (params) w.gtag?.("event", action, params);
+  else w.gtag?.("event", action);
 }
 export const samples = ["van", "pet", "summit", "studio"] as const;
 export const selectionKey = "wmrn.selection.v1";

@@ -191,8 +191,10 @@ export async function openFile(
     keepView = false,
     dateHint = false,
     automatic = false,
+    detectOverlay,
   }: {
     automatic?: boolean;
+    detectOverlay?: boolean;
     dateHint?: boolean;
     sample?: Sample;
     stamp?: "logo" | "date";
@@ -251,7 +253,7 @@ export async function openFile(
       id: ++sequence,
       dateHint,
       automatic: auto,
-      detectOverlay: automatic && !dateHint && !marks.length,
+      detectOverlay: (detectOverlay ?? automatic) && !dateHint && !marks.length,
       file,
       name,
       thumb: thumb.toDataURL("image/jpeg", 0.8),

@@ -175,6 +175,14 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
     [notice, note] = useState("");
   const [adjust, adjusting] = useState(false);
   const controller = useRef<AbortController | null>(null);
+  const autoScanCtl = useRef<AbortController | null>(null);
+  const scannedShots = useRef(new Set<number>());
+  const autoDetectedShots = useRef(new Set<number>());
+  const photosRef = useRef(photos);
+  const activeRef = useRef(active);
+  photosRef.current = photos;
+  activeRef.current = active;
+  const [autoScan, setAutoScan] = useState<{ shotId: number; status: "scanning" | "found" | "empty"; progress: number } | null>(null);
   const film = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
   const previewed = useRef(new WeakSet<Blob>());
@@ -205,6 +213,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
     return () => {
       window.removeEventListener("storage", sync);
       controller.current?.abort();
+      autoScanCtl.current?.abort();
       operating.current = false;
     };
   }, [operating]);
@@ -263,10 +272,32 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
       photos.map((s, i) => (i === active ? { ...s, ...p } : s)),
       active,
     );
+  const abortAutoScan = (nextStatus: "empty" | null = null) => {
+    autoScanCtl.current?.abort();
+    autoScanCtl.current = null;
+    setAutoScan((current) =>
+      nextStatus === "empty" && current?.shotId === shot.id
+        ? { shotId: shot.id, status: "empty", progress: 1 }
+        : null,
+    );
+  };
+  const selectTool = (next: Tool) => {
+    if (autoScan?.shotId === shot.id && autoScan.status === "scanning" && next !== "brush") {
+      abortAutoScan(null);
+    }
+    select(next);
+  };
   // Group compound operations (trace, restore and clear) into a single undo.
   // Prior states share their immutable strokes, never photo pixels.
   const change = (next: Stroke[], previous = [marks, ...past].slice(0, 100), future: Stroke[][] = []) => {
     if (blocked) return;
+    autoScanCtl.current?.abort();
+    autoScanCtl.current = null;
+    setAutoScan((current) => {
+      if (!current || current.shotId !== shot.id) return null;
+      if (current.status === "found" && next.length > 0) return current;
+      return null;
+    });
     reset();
     setView("paint");
     adjusting(false);
@@ -278,27 +309,152 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
   const restore = () => {
     if (redo.length) change(redo[0], [marks, ...past], redo.slice(1));
   };
-  // Analysis runs off the main thread. Never mutate a selection while the
-  // user is painting, or start a repair based on an ambiguous prediction.
+  // Shared multi-stage local watermark detector (text angles, overlay model,
+  // repeated stock marks, caption recovery and neural layer refinement).
+  async function detectWatermarks(
+    source: HTMLCanvasElement,
+    sourceFile: Blob,
+    signal: AbortSignal,
+    onProgress: (value: number) => void,
+  ) {
+    const [lines, extra] = await Promise.all([
+      scanSelections(source, signal, (progress) => onProgress(progress * 0.75)),
+      overlay.current ?? detectOverlay(source, signal),
+    ]);
+    if (signal.aborted) return [];
+    onProgress(0.8);
+    const repeated = await matchRepeats(source, extra, signal);
+    // A verified repeating pattern replaces noisy single-instance proposals.
+    // Short captions near the bottom often contain prices or labels.
+    // Treat adjacent fragments as one line before deciding to abstain.
+    const proposals = [...lines, ...extra.filter((mark) => !mark.repeatOnly)];
+    const safe = proposals.filter(({ points: [a, b] }) => {
+      const width = b[0] - a[0],
+        height = b[1] - a[1];
+      if (a[1] < 0.78 || height > 0.11 || width > 0.29 || width < height * 1.25) return true;
+      return proposals.some(
+        ({ points: [c, d] }) =>
+          Math.abs(c[1] + d[1] - a[1] - b[1]) < height &&
+          Math.max(a[0], c[0]) - Math.min(b[0], d[0]) < 0.04 &&
+          Math.max(b[0], d[0]) - Math.min(a[0], c[0]) > 0.29,
+      );
+    });
+    // A partial text trace must not hide a longer model prediction.
+    let candidates = repeated.length
+      ? repeated
+      : safe.filter(
+          (mark) =>
+            !lines.includes(mark) ||
+            !extra.some((other) => {
+              if (!safe.includes(other)) return false;
+              const [a, b] = mark.points,
+                [c, d] = other.points;
+              return a[0] < d[0] && a[1] < d[1] && b[0] > c[0] && b[1] > c[1] && d[0] - c[0] >= b[0] - a[0];
+            }),
+        );
+    if (signal.aborted) return [];
+    if (!repeated.length && (!proposals.length || (candidates.length === 1 && extra.includes(candidates[0])))) {
+      const caption = await recoverCaption(source, sourceFile, candidates[0], signal);
+      if (signal.aborted) return [];
+      if (caption) candidates[0] = caption;
+    }
+    if (!repeated.length || (repeated.length >= 6 && source.width * source.height <= 1500000)) {
+      onProgress(0.9);
+      candidates = await reviewLayers(source, sourceFile, candidates, signal, repeated.length > 0);
+      if (signal.aborted) return [];
+    }
+    return candidates;
+  }
+
+  // Analysis runs automatically on first open of a local photo without
+  // blocking manual brush/box tools. Never mutate a selection once edited,
+  // and never auto-erase ambiguous predictions without 1-click confirmation.
   const overlay = useRef<Promise<Stroke[]> | null>(null);
-  const [suggested, setSuggested] = useState<number | null>(null);
   const original = pixels?.original;
   useEffect(() => {
-    if (!original || batch || !shot.detectOverlay || shot.edited || marks.length) return;
+    if (
+      !original ||
+      batch ||
+      !shot.detectOverlay ||
+      shot.edited ||
+      marks.length ||
+      shot.out ||
+      width < 144 ||
+      height < 96 ||
+      scannedShots.current.has(shot.id)
+    )
+      return;
+    scannedShots.current.add(shot.id);
     const ctl = new AbortController();
-    const pending = detectOverlay(original, ctl.signal);
-    overlay.current = pending;
-    pending.then(found => {
-      if (!ctl.signal.aborted) setSuggested(found.length ? shot.id : null);
-    });
+    autoScanCtl.current = ctl;
+    const shotId = shot.id;
+    const shotFile = shot.file;
+    setAutoScan({ shotId, status: "scanning", progress: 0.1 });
+    const pendingOverlay = detectOverlay(original, ctl.signal);
+    overlay.current = pendingOverlay;
+    void detectWatermarks(original, shotFile, ctl.signal, (progress) => {
+      if (!ctl.signal.aborted) {
+        setAutoScan((current) =>
+          current && current.shotId === shotId && current.status === "scanning"
+            ? { ...current, progress }
+            : current,
+        );
+      }
+    })
+      .then((candidates) => {
+        if (ctl.signal.aborted) return;
+        if (candidates.length) {
+          const currentPhotos = photosRef.current;
+          const currentActive = activeRef.current;
+          if (currentPhotos[currentActive]?.id !== shotId || currentPhotos[currentActive]?.edited) return;
+          update(
+            currentPhotos.map((s, i) =>
+              i === currentActive
+                ? {
+                    ...s,
+                    automatic: false,
+                    marks: candidates,
+                    past: [[]],
+                    redo: [],
+                    out: undefined,
+                    detail: undefined,
+                    beforeTouchUp: undefined,
+                    downloaded: false,
+                    edited: false,
+                  }
+                : s,
+            ),
+            currentActive,
+          );
+          select("brush");
+          setAutoScan({ shotId, status: "found", progress: 1 });
+          if (!autoDetectedShots.current.has(shotId)) {
+            autoDetectedShots.current.add(shotId);
+            track("auto_detect_found");
+          }
+        } else {
+          select("brush");
+          setAutoScan({ shotId, status: "empty", progress: 1 });
+        }
+      })
+      .catch(() => {
+        if (ctl.signal.aborted) return;
+        select("brush");
+        setAutoScan({ shotId, status: "empty", progress: 1 });
+      })
+      .finally(() => {
+        if (autoScanCtl.current === ctl) autoScanCtl.current = null;
+      });
     return () => {
       ctl.abort();
+      if (autoScanCtl.current === ctl) autoScanCtl.current = null;
       overlay.current = null;
     };
-  }, [original, batch, shot.id, shot.detectOverlay, shot.edited, marks.length]);
+  }, [original, batch, shot.id, shot.file, shot.detectOverlay, shot.edited, shot.out, marks.length, width, height]);
 
   async function scan() {
     if (!pixels || blocked || marks.length) return;
+    abortAutoScan(null);
     reset();
     if (operating.current) return;
     const ctl = new AbortController();
@@ -306,48 +462,10 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
     operating.current = true;
     track("text_scan");
     try {
-      const [lines, extra] = await Promise.all([
-        scanSelections(pixels.original, ctl.signal, progress =>
-          run({action:"scan", progress: progress*.75, index:0, total:1})),
-        overlay.current ?? detectOverlay(pixels.original, ctl.signal),
-      ]);
+      const candidates = await detectWatermarks(pixels.original, shot.file, ctl.signal, (progress) =>
+        run({ action: "scan", progress, index: 0, total: 1 }),
+      );
       if (ctl.signal.aborted) return;
-      run({action:"scan", progress:.8, index:0, total:1});
-      const repeated = await matchRepeats(pixels.original, extra, ctl.signal);
-      // A verified repeating pattern replaces noisy single-instance proposals.
-      // Short captions near the bottom often contain prices or labels.
-      // Treat adjacent fragments as one line before deciding to abstain.
-      const proposals = [...lines, ...extra.filter(mark => !mark.repeatOnly)];
-      const safe = proposals.filter(({points:[a,b]}) => {
-        const width = b[0]-a[0], height = b[1]-a[1];
-        if (a[1]<.78 || height>.11 || width>.29 || width<height*1.25) return true;
-        return proposals.some(({points:[c,d]}) =>
-          Math.abs(c[1]+d[1]-a[1]-b[1]) < height &&
-          Math.max(a[0],c[0])-Math.min(b[0],d[0]) < .04 &&
-          Math.max(b[0],d[0])-Math.min(a[0],c[0]) > .29);
-      });
-      // A partial text trace must not hide a longer model prediction.
-      let candidates = repeated.length ? repeated : safe.filter(mark =>
-        !lines.includes(mark) || !extra.some(other => {
-          if (!safe.includes(other)) return false;
-          const [a,b] = mark.points, [c,d] = other.points;
-          return a[0]<d[0] && a[1]<d[1] && b[0]>c[0] && b[1]>c[1] &&
-            d[0]-c[0] >= b[0]-a[0];
-        }));
-      if (ctl.signal.aborted) return;
-      // A rescue pass is only initiated by an explicit user scan. Respect
-      // the exclusions above, including prices and bottom captions.
-      if (!repeated.length && (!proposals.length ||
-        (candidates.length === 1 && extra.includes(candidates[0])))) {
-        const caption = await recoverCaption(pixels.original, shot.file, candidates[0], ctl.signal);
-        if (ctl.signal.aborted) return;
-        if (caption) candidates[0] = caption;
-      }
-      if (!repeated.length || (repeated.length >= 6 && pixels.original.width * pixels.original.height <= 1500000)) {
-        run({action:"scan", progress:.9, index:0, total:1});
-        candidates = await reviewLayers(pixels.original, shot.file, candidates, ctl.signal, repeated.length > 0);
-        if (ctl.signal.aborted) return;
-      }
       if (candidates.length) {
         change(candidates);
         select("brush");
@@ -366,6 +484,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
   }
   function suggest() {
     if (!pixels || blocked || marks.length) return;
+    abortAutoScan(null);
     reset();
     try {
       const trace = suggestText(pixels.original);
@@ -486,7 +605,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
         return;
       }
       if (done || e.altKey) return;
-      for (const [type, , , shortcut] of tools) if (k === shortcut.toLowerCase()) select(type);
+      for (const [type, , , shortcut] of tools) if (k === shortcut.toLowerCase()) selectTool(type);
       if (k === "[" || k === "]") {
         e.preventDefault();
         set(
@@ -505,12 +624,17 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
     if (!shot.automatic || blocked || batch || !pixels || !marks.length || shot.out ||
         attempted.current === shot.id || operating.current) return;
     attempted.current = shot.id;
+    if (!autoDetectedShots.current.has(shot.id)) {
+      autoDetectedShots.current.add(shot.id);
+      track("auto_detect_found");
+    }
     track("auto_preview");
     void apply();
   });
 
   async function apply(plan?: BatchPlan, touchUp = false) {
     if (operating.current || busy || !marks.length) return;
+    abortAutoScan(null);
     reset();
     open(null);
     const ctl = new AbortController();
@@ -592,6 +716,9 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
   const actionLabel =
     popup === "save" ? "Replace saved selection" : popup === "load" ? "Use saved selection" : t.discard;
   const currentView = done ? (view === "paint" ? "after" : view) : "paint";
+  const isAutoScanning = !done && autoScan?.shotId === shot.id && autoScan.status === "scanning";
+  const isAutoFound = !done && autoScan?.shotId === shot.id && autoScan.status === "found" && marks.length > 0;
+  const isAutoEmpty = !done && autoScan?.shotId === shot.id && autoScan.status === "empty" && !marks.length;
   const showBatch = () => {
     if (!marks.length) return;
     track("batch_review");
@@ -652,6 +779,8 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
               {...{ shot, tool, pixels, size }}
               view={currentView}
               disabled={blocked}
+              detecting={isAutoScanning}
+              detected={isAutoFound}
               commit={(m) => change(m ? [...marks, m] : [])}
             />
           ) : (
@@ -720,11 +849,15 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
                 ? shot.automatic
                   ? "Auto preview"
                   : "Review your photo"
-                : shot.dateHint && !shot.edited
-                  ? marks.length
-                    ? "Check the date selection"
-                    : "Mark the date manually"
-                  : "Select the mark"}
+                : isAutoFound
+                  ? "Watermark detected"
+                  : isAutoScanning
+                    ? "Detecting watermark"
+                    : shot.dateHint && !shot.edited
+                      ? marks.length
+                        ? "Check the date selection"
+                        : "Mark the date manually"
+                      : "Select the mark"}
             </h2>
             {done && (
               <button
@@ -749,7 +882,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
                     title={label + " (" + key + ")"}
                     disabled={blocked}
                     aria-pressed={tool === type}
-                    onClick={() => select(type)}
+                    onClick={() => selectTool(type)}
                   >
                     <Icon size={20} />
                     {label}
@@ -838,8 +971,7 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
                       onClick={scan}
                       title="Look for faint text, repeated marks and logos"
                     >
-                      <Scan size={17} />{" "}
-                      {suggested === shot.id && !shot.edited ? "Review marks" : "Find watermark"}
+                      <Scan size={17} /> Find watermark
                     </button>
                   )}
                   <button
@@ -853,6 +985,34 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
                     Find corner text
                   </button>
                 </div>
+              )}
+              {isAutoScanning && (
+                <div className="auto-detect-bar is-scanning" role="status" aria-live="polite">
+                  <div className="auto-detect-row">
+                    <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                    <span>Scanning for watermarks…</span>
+                    <button
+                      type="button"
+                      className="auto-detect-skip"
+                      onClick={() => abortAutoScan("empty")}
+                    >
+                      Manual
+                    </button>
+                  </div>
+                  <progress max={1} value={Math.max(0.08, autoScan.progress)} />
+                </div>
+              )}
+              {isAutoFound && !notice && (
+                <div className="auto-detect-bar is-found" role="status" aria-live="polite">
+                  <Sparkles size={16} aria-hidden="true" />
+                  <span>Suggested watermark highlighted. Remove now or refine with Brush/Eraser.</span>
+                </div>
+              )}
+              {isAutoEmpty && !notice && tool === "brush" && (
+                <p className="help-tip auto-empty-tip" role="status" aria-live="polite">
+                  <Brush size={16} aria-hidden="true" />
+                  Brush over the watermark to select it.
+                </p>
               )}
               {tool === "rect" && !last && !notice && (
                 <p className="help-tip">
@@ -1013,13 +1173,13 @@ export default function Workbench({ photos, active, update, choose, queue, nextB
                 ) : (
                   <button
                     type="button"
-                    className="button primary"
+                    className={"button primary" + (isAutoFound ? " auto-ready" : "")}
                     disabled={blocked || !marks.length || !pixels}
                     onClick={() => apply()}
                     data-tool-primary
                   >
                     <Sparkles />
-                    {t.remove}
+                    {isAutoFound ? "Remove watermark" : t.remove}
                   </button>
                 )}
                 {batch && marks.length > 0 && (!done || ready.length < photos.length) && (

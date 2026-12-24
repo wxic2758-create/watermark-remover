@@ -9,7 +9,7 @@ import {
   type KeyboardEvent as Keys,
 } from "react";
 import { createPortal } from "react-dom";
-import { Minus, Plus, Maximize2 } from "lucide-react";
+import { Minus, Plus, Maximize2, LoaderCircle } from "lucide-react";
 import { Compare } from "./Compare";
 import { copy as t } from "@/lib/ui-strings";
 import {
@@ -102,6 +102,8 @@ export function CanvasStage({
   tool,
   size,
   disabled,
+  detecting = false,
+  detected = false,
   commit,
 }: {
   shot: Shot;
@@ -110,6 +112,8 @@ export function CanvasStage({
   tool: Tool;
   size: number;
   disabled: boolean;
+  detecting?: boolean;
+  detected?: boolean;
   commit: (m: Stroke | null) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null),
@@ -383,7 +387,7 @@ export function CanvasStage({
               <Layer canvas={original} />
               <canvas data-clarity-mask="true"
                 ref={mask}
-                className="mask"
+                className={"mask" + (detected && marks.length ? " is-suggested" : "")}
                 width={width}
                 height={height}
                 data-paint=""
@@ -417,6 +421,12 @@ export function CanvasStage({
             <ChangeMap original={original} result={result} stage={stage.current} />
           )}
         </div>
+        {detecting && view === "paint" && (
+          <div className="detect-pill" role="status" aria-live="polite">
+            <LoaderCircle className="spin" size={15} aria-hidden="true" />
+            <span>Detecting watermark…</span>
+          </div>
+        )}
       </div>
       <div className="stage-foot">
         <span id="keyboard-help" className={keyboard ? "" : "visually-hidden"}>
@@ -430,13 +440,17 @@ export function CanvasStage({
                 ? "Orange marks changed pixels"
                 : view === "after"
                   ? "Original dimensions"
-                  : tool === "move"
-                    ? "Drag to pan"
-                    : tool === "erase"
-                      ? "Brush to unmark"
-                      : tool === "rect"
-                        ? "Drag to select"
-                        : shot.dateHint && !shot.edited ? (marks.length ? "Check orange area" : "Brush over the date") : "Brush over the watermark"}
+                  : detecting
+                    ? "Detecting watermark…"
+                    : detected && marks.length
+                      ? "Watermark highlighted · adjust or click Remove watermark"
+                      : tool === "move"
+                        ? "Drag to pan"
+                        : tool === "erase"
+                          ? "Brush to unmark"
+                          : tool === "rect"
+                            ? "Drag to select"
+                            : shot.dateHint && !shot.edited ? (marks.length ? "Check orange area" : "Brush over the date") : "Brush over the watermark"}
           </span>
         )}
         <div className="zoom-actions">

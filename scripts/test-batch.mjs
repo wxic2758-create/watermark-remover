@@ -87,6 +87,8 @@ async function run(browser, engine) {
     await automatic.close();
     const price = await open("/");
     await price.locator("#photo").setInputFiles(await testPhoto(800,600,"bottom-right","USD 49.99"));
+    await price.getByText(/Brush over the watermark to select it/).waitFor();
+    assert.equal(await button(price, "Brush").getAttribute("aria-pressed"), "true");
     await button(price, "Find corner text").waitFor();
     assert(await button(price, "Remove").isDisabled());
     assert.equal(await button(price, "Download").count(), 0);
@@ -98,10 +100,8 @@ async function run(browser, engine) {
     const emblem = Buffer.from('<svg width="1280" height="960"><g opacity="0.47" transform="translate(1024,72)" stroke="white" stroke-width="7" fill="none"><circle cx="66" cy="66" r="60"/><path d="M25 81L50 43L68 69L80 50L110 92H24Z"/><circle cx="68" cy="31" r="6"/></g></svg>');
     const buffer = await sharp("public/samples/van.webp").resize(1280,960,{fit:"fill"}).composite([{input:emblem}]).png().toBuffer();
     await overlay.locator("#photo").setInputFiles({ name:"emblem.png", mimeType:"image/png", buffer });
-    await button(overlay,"Review marks").waitFor();
-    assert(await button(overlay,"Remove").isDisabled());
-    await button(overlay,"Review marks").tap();
-    await overlay.waitForSelector('button:enabled:text-is("Remove")');
+    await overlay.waitForSelector('button:enabled:text-is("Remove watermark")');
+    assert.equal(await button(overlay, "Download").count(), 0);
     await button(overlay,"Undo").tap();
     assert(await button(overlay,"Remove").isDisabled());
     await overlay.close();
@@ -113,7 +113,7 @@ async function run(browser, engine) {
     await button(fallback, "Rectangle").tap();
     assert(await button(fallback,"Remove").isDisabled());
     await fallback.close();
-    console.log(engine, "local model reviewed a translucent emblem without auto-erasing");
+    console.log(engine, "local model auto-highlighted a translucent emblem for 1-click removal without auto-erasing");
     const date = await open("/remove-date-stamp/");
     await date.locator("#photo").setInputFiles([files[0], await testPhoto(800, 600, "top-left")]);
     await button(date, "Undo").tap();

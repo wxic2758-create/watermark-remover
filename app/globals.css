@@ -431,11 +431,16 @@ button svg {
 .drop-copy {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   color: var(--muted);
   font-size: 14px;
   letter-spacing: -0.018em;
   line-height: 1.5;
+}
+.drop-trigger {
+  color: inherit;
+  text-align: left;
 }
 .paste {
   display: flex;
@@ -500,15 +505,6 @@ kbd:first-child {
   isolation: isolate;
   min-width: 0;
 }
-.demo::before {
-  content: "";
-  position: absolute;
-  inset: -39px -40px -42px auto;
-  z-index: -2;
-  width: 65%;
-  background: radial-gradient(circle, #dbd6c9 1.3px, transparent 1.5px) 0 0/16px 16px;
-  mask-image: linear-gradient(to right, transparent, #000 64%);
-}
 .demo-photo {
   position: relative;
   aspect-ratio: 4/3;
@@ -526,24 +522,6 @@ kbd:first-child {
   height: 100%;
   background-position: center;
   background-size: cover;
-}
-.demo figcaption {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 9%;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font:
-    600 25px/1.1 "Caveat",
-    cursive;
-  transform: rotate(-4deg);
-  color: #46453e;
-}
-.loop-arrow {
-  width: 65px;
-  margin-top: -15px;
-  transform: rotate(-3deg);
 }
 .compare {
   position: absolute;
@@ -585,6 +563,10 @@ kbd:first-child {
 .compare input::-moz-range-thumb {
   width: 1px;
   border: 0;
+}
+.compare-divider,
+.compare-labels {
+  pointer-events: none;
 }
 .compare-divider {
   position: absolute;
@@ -644,43 +626,25 @@ kbd:first-child {
   border-radius: 22px;
   transition: opacity 0.15s ease;
 }
-.steps p,
-.feature p,
-.evidence p,
-.faq p,
-.document > section p,
-.doc-lead,
-.not-found p {
-  color: var(--body);
-  line-height: 1.7;
-  letter-spacing: -0.01em;
-  text-wrap: pretty;
-}
-.document,
 .not-found {
   padding-block: 56px 110px;
   max-width: 780px;
 }
-.document h1,
 .not-found h1 {
   font-size: clamp(38px, 5vw, 62px);
   letter-spacing: -0.055em;
   margin-top: 32px;
-  max-width: 835px;
-  overflow-wrap: anywhere;
 }
-.doc-lead,
 .not-found p {
+  color: var(--body);
+  line-height: 1.7;
   font-size: clamp(17px, 1.6vw, 21px);
   margin: 20px 0 38px;
-  max-width: 68ch;
 }
 @media (hover: hover) and (pointer: fine) {
   .primary-nav a:hover,
   .text-link:hover,
-  .site-footer nav a:hover,
-  .back-link:hover,
-  .faq p a:hover {
+  .back-link:hover {
     color: var(--deep);
   }
   .text-link:hover svg,
@@ -701,8 +665,7 @@ kbd:first-child {
   .button.light:hover,
   .button.subtle:hover:not(:disabled),
   .icon-button:hover:not(:disabled),
-  .share-tool:hover,
-  .switcher button[aria-pressed="false"]:hover {
+  .share-tool:hover {
     background: #ebe9e2;
   }
   .thumb:hover img {
@@ -780,14 +743,8 @@ kbd:first-child {
   .drop-copy {
     font-size: 12px;
   }
-  .demo::before {
-    right: -25px;
-  }
   .demo-photo {
     border-radius: 21px;
-  }
-  .demo figcaption {
-    font-size: 22px;
   }
   .thumb img {
     width: 46px;
@@ -941,25 +898,17 @@ kbd:first-child {
   .demo {
     width: 100%;
   }
-  .demo::before {
-    inset: -18px -14px -23px auto;
-    background-size: 13px 13px;
-  }
   .demo-photo {
     border-radius: 19px;
-  }
-  .demo figcaption {
-    top: calc(100% + 8px);
-    right: 9%;
-    font-size: 20px;
-  }
-  .loop-arrow {
-    width: 53px;
-    margin-top: -13px;
   }
   .compare-divider {
     width: 2px;
   }
+  .brand b { color: #c5370c; }
+  .header-actions { flex: none; }
+  .header-inner .brand { min-width: 0; font-size: clamp(12px, 3.55vw, 17px); }
+  .header-inner .brand svg { flex: none; width: 26px; height: 26px; }
+  .header-inner .brand span { overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 395px) {
   .brand {
@@ -1024,24 +973,8 @@ kbd:first-child {
     scroll-behavior: auto !important;
   }
 }
-@media (max-width: 740px) {
-  .brand b { color: #c5370c; }
-  .header-actions{flex:none}
-  .header-inner .brand{min-width:0;font-size:clamp(12px,3.55vw,17px)}
-  .header-inner .brand svg{flex:none;width:26px;height:26px}
-  .header-inner .brand span{overflow:hidden;text-overflow:ellipsis}
-
-}
 .hero .hero-action {
   white-space: nowrap;
-}
-.return-mask {
-  margin-top: 12px;
-  color: var(--deep);
-  font-size: 14px;
-}
-.return-mask + .sample-strip {
-  margin-top: 16px;
 }
 @media (max-width: 1200px) {
   .hero .hero-action {

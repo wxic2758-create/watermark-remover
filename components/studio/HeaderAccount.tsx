@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { User } from "lucide-react";
+import { track } from "./events";
 
 export type AuthProSummary = {
   active: boolean;
@@ -23,6 +24,25 @@ export type AuthAccount =
 
 const HINT_COOKIE = "shipsite_session_hint";
 const REFRESH_EVENT = "wmrn-account-refresh";
+const SIGNIN_PENDING_KEY = "wmrn.google-signin.pending";
+
+export function markGoogleSignInStart() {
+  track("google_signin_start");
+  try { sessionStorage.setItem(SIGNIN_PENDING_KEY, "1"); } catch { /* ignore */ }
+}
+
+function consumeGoogleSignInPending(signedIn: boolean) {
+  try {
+    const pending = sessionStorage.getItem(SIGNIN_PENDING_KEY) === "1";
+    const autoCheckout = typeof location !== "undefined" && new URLSearchParams(location.search).has("auto_checkout");
+    if (signedIn && (pending || autoCheckout)) {
+      sessionStorage.removeItem(SIGNIN_PENDING_KEY);
+      track("google_signin_success");
+    } else if (!signedIn && pending && typeof location !== "undefined" && new URLSearchParams(location.search).has("auth_error")) {
+      sessionStorage.removeItem(SIGNIN_PENDING_KEY);
+    }
+  } catch { /* ignore */ }
+}
 const headerAccountCss = `.header-acct{position:relative;display:inline-flex;align-items:center}
 .acct-signin{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid #d5cfc5;border-radius:999px;background:#fff;color:var(--ink);font-size:13.5px;font-weight:650;white-space:nowrap}
 .acct-signin:hover{background:#f3efe8;border-color:#bfb7aa}
@@ -105,6 +125,7 @@ async function loadAccount(): Promise<void> {
         const body = await res.json().catch(() => null);
         const email = String(body?.user?.email || "").trim();
         if (body?.signedIn && email) {
+          consumeGoogleSignInPending(true);
           emit({
             status: "signed-in",
             user: {
@@ -126,6 +147,7 @@ async function loadAccount(): Promise<void> {
       }
     } catch { /* fall through to signed-out */ }
   }
+  consumeGoogleSignInPending(false);
   emit({ status: "signed-out", signInReady, mode });
 }
 
@@ -218,6 +240,7 @@ export function HeaderAccount({ layout = "header", onAction }: { layout?: "heade
 
   const startSignIn = useCallback(() => {
     onAction?.();
+    markGoogleSignInStart();
     const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     window.location.assign(googleStartUrl(here || "/"));
   }, [onAction]);

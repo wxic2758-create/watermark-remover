@@ -280,7 +280,14 @@ export function Hero({
           <div className="picker">
             <PhotoPicker busy={busy} hero />
             <div className="drop-copy">
-              <span>{t.drop}</span>
+              <button
+                type="button"
+                className="drop-trigger"
+                disabled={busy}
+                onClick={() => document.getElementById("photo")?.click()}
+              >
+                {t.drop}
+              </button>
               <span className="paste">
                 or paste <kbd className="platform-key">{mac ? "⌘" : "Ctrl"}</kbd>
                 <kbd>V</kbd>

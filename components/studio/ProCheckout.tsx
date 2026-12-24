@@ -4,7 +4,8 @@ import "@/app/pro-checkout.css";
 import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { firstMonth, passExpiry, proPlans, ProError, ProJob, proRequest, type ProStatus } from "./pro-access";
-import { googleStartUrl, notifyAccountChanged, useAuthAccount } from "./HeaderAccount";
+import { googleStartUrl, markGoogleSignInStart, notifyAccountChanged, useAuthAccount } from "./HeaderAccount";
+import { track } from "./events";
 import ProRestore from "./ProRestore";
 import PricingCards, { type Plan } from "./PricingCards";
 
@@ -41,6 +42,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
   const [email, setEmail] = useState("");
   const [verificationNotice, setVerificationNotice] = useState("");
   const autoCheckoutRef = useRef<string | null>(null);
+  const trackedPricingOffer = useRef(false);
   const choiceGroup = useId();
   const pricingAction = useRef<HTMLElement>(null);
   const restoreButton = useRef<HTMLButtonElement>(null);
@@ -124,6 +126,12 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
   const discounted = discountAvailable && plan.id === "month";
   const price = discounted ? firstMonth.price : plan.price;
 
+  useEffect(() => {
+    if (!pricing || !discountAvailable || trackedPricingOffer.current) return;
+    trackedPricingOffer.current = true;
+    track("first_offer_open");
+  }, [pricing, discountAvailable]);
+
   function openCheckoutUrl(checkoutUrl: string, popup: Window | null) {
     if (popup && !popup.closed) {
       try {
@@ -158,6 +166,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
       setNotice("Open checkout in an up-to-date browser.");
       return;
     }
+    track("checkout_start", firstPurchase ? { plan: choice.id, offer: "first_month" } : { plan: choice.id });
     try { await navigator.locks.request("wmrn-pro-checkout", create); }
     catch (error) {
       popup?.close();
@@ -191,6 +200,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
 
     // Resume an already-open checkout immediately without making the user hunt for a second button.
     if (state?.state === "pending" && state.checkoutUrl) {
+      track("checkout_start", { plan: choice.id });
       if (pricing) window.location.assign(state.checkoutUrl);
       else openCheckoutUrl(state.checkoutUrl, window.open("", "_blank"));
       return;
@@ -209,6 +219,7 @@ export default function ProCheckout({ fallback, close, embedded = false, initial
           setNotice("Your browser couldn’t save this job. Free editing is still open. Free up browser storage before starting checkout.");
           return;
         }
+        markGoogleSignInStart();
         const returnTo = `/pricing/?auto_checkout=${choice.id}${firstPurchase ? "&offer=first-month" : ""}#pro`;
         window.location.assign(googleStartUrl(returnTo));
       })();
