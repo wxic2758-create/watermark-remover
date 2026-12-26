@@ -1,0 +1,44 @@
+name: Non-UI candidate checks
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  policy-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node --test ops/non-ui.test.mjs
+
+  # Advisory only. The isolated builder must repeat this from its own pinned
+  # policy revision. A PR can propose changes to this workflow.
+  eligibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect source objects with the base policy
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          if [ ! -f ops/build-candidate.mjs ]; then
+            echo "::notice::Policy installation requires review. No automatic release."
+            exit 0
+          fi
+          git fetch --no-tags origin "refs/pull/$NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          node ops/build-candidate.mjs inspect "$BASE" "$HEAD_SHA"
