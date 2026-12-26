@@ -1,0 +1,229 @@
+{
+  "title": "E-Commerce Product Photo Batch Watermark Cleanup Guide",
+  "description": "Batch-clean sample text, old store stamps, and date labels from owned e-commerce product photos locally without quality loss. Includes parameter checklist.",
+  "h1": "E-commerce product photo batch watermark cleanup checklist (no quality loss)",
+  "heroText": "Quick Answer: To batch-clean outdated store stamps, supplier sample text, or camera date labels from your own e-commerce product photos without blurring edges or triggering marketplace rejections, group files by matching aspect ratio first, apply a tight 1–2 px stroke mask (`Trace text in box` or saved selection), verify flagged product borders at 100% with `Check edges`, and export lossless full-size PNGs in a ZIP (free up to 12 photos/batch, or 100 photos/queue with Pro).",
+  "ctas": [
+    {
+      "label": "Open 12-photo batch editor",
+      "href": "/batch-watermark-remover/",
+      "primary": true
+    },
+    {
+      "label": "Compare vs other removers",
+      "href": "/compare/"
+    },
+    {
+      "label": "See Pro 100-photo queues",
+      "href": "/pricing/"
+    },
+    {
+      "label": "All guides",
+      "href": "/guides/"
+    }
+  ],
+  "sections": [
+    {
+      "id": "parameter-checklist",
+      "title": "Lossless E-Commerce Cleanup Parameter Checklist",
+      "body": "Marketplace listing engines (Amazon, Shopify, Etsy, and eBay) reject blurry hero cutouts, residual corner stamps, and downscaled thumbnails. Use the verified local parameters below to keep product seams razor-sharp across every SKU set while preserving exact original dimensions up to 32 MB, 16 MP, and 8,192 px.",
+      "table": {
+        "caption": "Recommended WatermarkRemoverNow batch parameters by e-commerce product shot type (2026)",
+        "lastCheckedAt": "2026-12-26",
+        "columns": [
+          "Product Shot Category",
+          "Masking Tool & Margin",
+          "Batch Mode & Grouping",
+          "Mandatory QA Pass",
+          "Export & Size Target"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "Pure white studio sweep (Amazon / Shopify main image)",
+              "Find corner text or Rectangle + Trace text in box (2–3 px margin)",
+              "Group identical 1:1 square crops; Apply to batch -> Copy selection",
+              "Verify Changes map shows 0 stray edits near product shadow",
+              "Lossless PNG (2000 x 2000+); compress to KB cap in CompressBox if needed"
+            ]
+          },
+          {
+            "cells": [
+              "Apparel, knitwear, and woven accessories",
+              "Zoom 200% + Trace text in box (1–2 px) + Eraser on seams",
+              "Separate portrait 3:4 and square 1:1 sets before masking",
+              "Inspect flagged shots with Check texture (tight masks cut MAE by 21%–36%)",
+              "Lossless PNG master ZIP; WebP/JPEG storefront derivatives"
+            ]
+          },
+          {
+            "cells": [
+              "Hard goods, electronics, and packaging with sharp borders",
+              "Small Brush (1–2 px) + split long stamps into two passes",
+              "Copy selection for fixed studio tripod shots; uncheck rotated SKUs",
+              "Run Check edges at 100% along straight box corners and bevels",
+              "Full-size PNG or JPEG; 0 outside-mask pixel drift prior to save"
+            ]
+          },
+          {
+            "cells": [
+              "Multi-vendor warehouse photos with shifting camera dates",
+              "Auto Find per photo + manual Edit selection for low-contrast digits",
+              "Up to 12 photos/batch Free or 100 photos/queue Pro folder import",
+              "Enlarge every orange preview thumbnail before clicking Repair",
+              "Original-size grouped ZIP archive (originals untouched)"
+            ]
+          },
+          {
+            "cells": [
+              "Rebranding an owned catalog with a new store logo",
+              "Clean obsolete mark first, then apply transparent PNG logo (<= 4 MP)",
+              "Preview on 1 light + 1 dark SKU free; batch-apply in Pro queue",
+              "Set 14%–18% width, 70%–85% opacity, 95% X/Y bottom-right safe zone",
+              "Full-size ZIP + private exact-KB resize in CompressBox"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "six-step-ecommerce-workflow",
+      "title": "Step-by-Step Batch Cleanup Workflow for Product Catalogs",
+      "body": "Execute these six steps locally in the [Batch editor](/batch-watermark-remover/) so unreleased SKU photos and supplier assets never leave your computer.",
+      "steps": [
+        {
+          "title": "Confirm authorization and keep raw masters archived",
+          "body": "Only clean marks on product photography you own or have written supplier permission to re-label. Always keep your original camera folder untouched; WatermarkRemoverNow writes repaired copies into a brand-new ZIP archive."
+        },
+        {
+          "title": "Split your SKU folder by aspect ratio and orientation",
+          "body": "Batch selections scale proportionally to image width and height. Separate 1:1 main images, 4:3 lifestyle shots, and 3:4 mobile gallery photos into distinct sub-folders so a corner stamp mask never drifts onto a product edge."
+        },
+        {
+          "title": "Trace one crisp master mask and save the template",
+          "body": "Open the cleanest frame, box the sample text or old store stamp, and click Trace text in box to shrink masked area by roughly half compared to a solid rectangle. Click Save selection so you can reuse the exact mask across subsequent 12-photo free batches or 100-photo Pro queues."
+        },
+        {
+          "title": "Run Copy selection or Find per photo and audit thumbnails",
+          "body": "Use Copy selection for fixed studio templates or Find per photo when camera dates move across shots. Enlarge orange thumbnail previews and uncheck any outlier crop so you can clean it individually with Edit selection without re-running the rest of the set."
+        },
+        {
+          "title": "Inspect flagged repairs with Check edges and Check texture",
+          "body": "Review flagged tiles at the front of the filmstrip at 100% zoom. Use Check edges on straight product packaging and Check texture on textiles; undo any touch-up that softens real material grain."
+        },
+        {
+          "title": "Export lossless full-size ZIP and hit marketplace KB targets",
+          "body": "Download the full-resolution PNG ZIP archive so no JPEG mosquito noise appears around cleaned white sweeps. When your storefront or marketplace enforces a strict file-size cap (such as under 300 KB per SKU), optimize the exported PNGs locally with [CompressBox](https://compressbox.app/) before uploading."
+        }
+      ]
+    },
+    {
+      "id": "compliance-and-limits",
+      "title": "Quality Boundaries & Marketplace Compliance Notes",
+      "body": "In our [Repair Lab](/repair-lab/) benchmarks, local exemplar inpainting with gradient-domain Poisson blending achieves 0.71 RGB MAE on uniform backgrounds and 8.79–9.83 RGB MAE on woven textures with 0 pixels altered outside your mask. However, dark text stamped over dark leather handbags, glossy chrome reflections, or high-contrast nutrition labels can leave faint residual contours—treat those frames with two smaller 1 px brush passes or re-shoot/request clean supplier masters. For broader branding replacements, see our [Batch Watermark Cleanup & Logo Replacement Workflow](/guides/batch-watermark-cleanup-and-logo-replacement-workflow/)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Will batch-cleaning product photos reduce zoom resolution required by Amazon or Shopify?",
+      "answer": "No. WatermarkRemoverNow preserves exact source pixel dimensions up to 32 MB, 16 megapixels, and 8,192 pixels on the longest side across both Free and Pro plans. A 2400 x 2400 catalog photo exports as 2400 x 2400 so storefront hover-zoom stays intact."
+    },
+    {
+      "question": "Can I remove an old store watermark and add my updated brand logo in one workflow?",
+      "answer": "Yes. Remove the outdated mark across your aligned set first, preview your new transparent PNG logo (up to 4 MP) on one shot for free, and use a one-time Pro pass ($4.99 for 7 days, $9.99 for 30 days, or $59.99 for 365 days) to batch-apply your logo across up to 100 photos per queue."
+    },
+    {
+      "question": "How do I prevent halos on pure white e-commerce backgrounds?",
+      "answer": "Use Trace text in box with a 2–3 px margin around the lettering so faint anti-aliased drop shadows are fully covered, confirm zero outside-mask edits in the Changes map, and export as PNG instead of re-saving low-quality JPEG."
+    },
+    {
+      "question": "Is it compliant to remove supplier sample stamps from catalog photos?",
+      "answer": "Only when you own the photography or hold explicit authorization from the manufacturer or rights holder to remove sample labels and publish clean product imagery. Never strip copyright marks from competing stores or unlicensed stock listings."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": "https://watermarkremovernow.com/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/#article",
+        "headline": "E-commerce product photo batch watermark cleanup checklist (no quality loss)",
+        "url": "https://watermarkremovernow.com/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/",
+        "mainEntityOfPage": "https://watermarkremovernow.com/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/",
+        "description": "Batch-clean sample text, old store stamps, and date labels from owned e-commerce product photos locally without quality loss. Includes parameter checklist.",
+        "author": {
+          "@type": "Organization",
+          "@id": "https://watermarkremovernow.com/#organization",
+          "name": "WatermarkRemoverNow",
+          "url": "https://watermarkremovernow.com/"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://watermarkremovernow.com/#organization",
+          "name": "WatermarkRemoverNow",
+          "url": "https://watermarkremovernow.com/"
+        },
+        "image": "https://watermarkremovernow.com/share-batch.jpg",
+        "inLanguage": "en",
+        "datePublished": "2026-12-26",
+        "dateModified": "2026-12-26"
+      },
+      {
+        "@type": "HowTo",
+        "@id": "https://watermarkremovernow.com/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/#howto",
+        "name": "How to batch-clean sample text and date stamps from e-commerce product photos locally",
+        "description": "Six-step local browser workflow to remove repeated stamps from owned product photos without losing sharpness or uploading files.",
+        "totalTime": "PT3M",
+        "dateModified": "2026-12-26",
+        "tool": [
+          {
+            "@type": "HowToTool",
+            "name": "WatermarkRemoverNow local batch editor"
+          }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Confirm authorization and keep raw masters archived",
+            "text": "Verify you own or have permission to edit the product images and keep originals untouched in a separate archive."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Split SKU folders by aspect ratio and orientation",
+            "text": "Group 1:1 square, 4:3 landscape, and 3:4 portrait shots separately so proportional batch selections stay aligned."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Trace one master mask and save the selection template",
+            "text": "Use Rectangle plus Trace text in box for a tight 1–2 px stroke mask and save the selection template in your browser."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "Run Copy selection or Find per photo and audit orange previews",
+            "text": "Apply the mask across up to 12 photos free or 100 photos in Pro, enlarging thumbnails and unchecking outlier crops."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 5,
+            "name": "Inspect flagged repairs with Check edges and Check texture",
+            "text": "Verify product borders and fabric weave at 100% zoom and undo any touch-up that softens detail."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 6,
+            "name": "Export a full-size PNG ZIP and compress if required",
+            "text": "Download the original-resolution ZIP archive and optionally resize to marketplace KB caps privately in CompressBox."
+          }
+        ]
+      }
+    ]
+  },
+  "hero": {
+    "src": "/share-batch.jpg",
+    "alt": "Travel photos with matching date stamps, ready for batch editing."
+  }
+}

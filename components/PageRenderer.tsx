@@ -50,11 +50,9 @@ function breadcrumbListItem(name: string, url: string, position: number) {
   };
 }
 
-// Structured data says what the page really is (claude-seo audit of Beat
-// Maker, 2026-11-18). Google retired HowTo rich results, so a guide's steps
-// stay visible on the page and its schema says Article; the HowTo-only
-// fields go with the type.
-const HOWTO_ONLY_FIELDS = ["step", "supply", "tool", "totalTime", "estimatedCost", "yield", "prepTime", "performTime"];
+// Structured data preserves explicit HowTo nodes alongside WebApplication or
+// Article nodes so search engines and AI answer engines can extract step-by-step
+// procedures cleanly alongside page metadata.
 
 /** True when a JSON-LD value (object, array or @graph) declares the type anywhere. */
 function jsonLdDeclares(value: unknown, type: string): boolean {
@@ -149,15 +147,7 @@ function completeJsonLd(
   ctx: { title: string; h1: string; url: string; date: string | null; author: string | null; homeUrl: string; pageType: "AboutPage" | "ContactPage" | "WebPage" | null },
 ): unknown {
   if (Array.isArray(value)) {
-    // A HowTo beside the page's own Article describes the same page twice;
-    // turned into an Article it would be a second Article for one page (Beat
-    // Maker's /how-to-make-a-beat/ graph held both), so it goes and the
-    // Article stands. A HowTo alone becomes the Article below.
-    const declaresAny = (item: unknown, list: readonly string[]) => Boolean(item) && typeof item === "object"
-      && ([] as unknown[]).concat((item as Record<string, unknown>)["@type"]).some((type) => typeof type === "string" && list.includes(type));
-    const ownArticle = value.some((item) => declaresAny(item, ["Article", "NewsArticle", "BlogPosting"]) && !declaresAny(item, ["HowTo"]));
-    const kept = ownArticle ? value.filter((item) => !declaresAny(item, ["HowTo"])) : value;
-    return kept.map((item) => completeJsonLd(item, ctx));
+    return value.map((item) => completeJsonLd(item, ctx));
   }
   if (!value || typeof value !== "object") return value;
   const node = { ...(value as Record<string, unknown>) };
@@ -168,10 +158,6 @@ function completeJsonLd(
     types = [...new Set(types.map((type) => (from.includes(type) ? to : type)))];
     node["@type"] = types.length === 1 ? types[0] : types;
   };
-  if (types.includes("HowTo")) {
-    retype(["HowTo"], "Article");
-    for (const field of HOWTO_ONLY_FIELDS) delete node[field];
-  }
   // The site is its brand, not a person named after it: a Person called
   // "Beat Maker" beside an Organization called "Beat Maker" is two entities
   // for one site. A real named author keeps its Person.
@@ -216,7 +202,18 @@ function completeJsonLd(
   if (types.includes("WebPage") && !node.author && brandAuthor) {
     node.author = brandAuthor;
   }
-  if (types.includes("WebPage") && !node.dateModified && ctx.date) node.dateModified = ctx.date;
+  if (
+    (types.includes("WebPage") ||
+      types.includes("AboutPage") ||
+      types.includes("CollectionPage") ||
+      types.includes("WebApplication") ||
+      types.includes("Dataset") ||
+      types.includes("HowTo")) &&
+    !node.dateModified &&
+    ctx.date
+  ) {
+    node.dateModified = ctx.date;
+  }
   for (const [key, child] of Object.entries(node)) {
     if (key === "itemListElement") continue;
     node[key] = completeJsonLd(child, ctx);

@@ -53,6 +53,7 @@ async function crawler() {
     "GPTBot",
     "ChatGPT-User",
     "ClaudeBot",
+    "Claude-SearchBot",
     "PerplexityBot",
     "Google-Extended",
     "Applebot-Extended",
@@ -62,10 +63,11 @@ async function crawler() {
   const short = await text("/llms.txt"),
     full = await text("/llms-full.txt");
   const shortBytes = Buffer.byteLength(short, "utf8");
-  assert(shortBytes >= 5000 && shortBytes <= 6500, "unexpected llms.txt bytes: " + shortBytes);
+  assert(shortBytes >= 5500 && shortBytes <= 9500, "unexpected llms.txt bytes: " + shortBytes);
   assert(!short.toLowerCase().includes("dewatermarknow"), "llms.txt must not reference dewatermarknow");
   assert(!full.toLowerCase().includes("dewatermarknow"), "llms-full.txt must not reference dewatermarknow");
   assert(short.includes("https://compressbox.app/"), "llms.txt missing CompressBox");
+  assert(short.includes("https://watermarkremovernow.com/compare/"), "llms.txt missing /compare/");
   for (const url of unblocked) for (const doc of [short, full]) assert(doc.includes("](" + url + ")"), url);
   const lab = JSON.parse(await read("lib/repair-lab.json"));
   for (const row of lab.rows)
@@ -295,9 +297,16 @@ async function screen(route, context) {
   const graph = JSON.parse(await (await one('script[type="application/ld+json"]')).textContent())["@graph"];
   const byType = (t) => graph.find((e) => e["@type"] === t);
   if (route.contentKey === "home") {
-    for (const type of ["WebSite", "Organization", "WebApplication", "BreadcrumbList"]) assert(byType(type), type);
+    for (const type of ["WebSite", "Organization", "WebApplication", "HowTo", "BreadcrumbList"]) assert(byType(type), type);
     assert.equal(byType("BreadcrumbList").itemListElement.at(-1).item["@id"], base + "/");
-    assert.equal(byType("WebApplication").offers.price, "0");
+    const offers = Array.isArray(byType("WebApplication").offers)
+      ? byType("WebApplication").offers
+      : [byType("WebApplication").offers];
+    assert(offers.some((offer) => offer?.price === "0"), "WebApplication missing free $0 offer");
+    assert(offers.some((offer) => offer?.price === "4.99"), "WebApplication missing $4.99 Pro offer");
+    assert.equal(byType("WebApplication").dateModified, "2026-12-26");
+    assert.equal(byType("HowTo").dateModified, "2026-12-26");
+    assert(Array.isArray(byType("HowTo").step) && byType("HowTo").step.length >= 3, "home HowTo missing steps");
     const preloads = page.locator('head link[rel="preload"][as="image"][fetchpriority="high"]');
     const sources = await preloads.evaluateAll((links) => links.map((link) => link.imageSrcset));
     assert.equal(sources.length, 2);
@@ -354,6 +363,12 @@ async function screen(route, context) {
       assert(visible[i].includes(q.name));
       assert(visible[i].includes(q.acceptedAnswer.text));
     }
+  }
+  if (route.index) {
+    assert(
+      graph.some((node) => node.dateModified === "2026-12-26"),
+      path + " JSON-LD missing dateModified 2026-12-26",
+    );
   }
   const destinations = await page.evaluate(() =>
     [
@@ -413,7 +428,7 @@ async function screen(route, context) {
   await page.close();
 }
 async function headerStability(context) {
-  const routes = ["/", "/batch-watermark-remover/", "/guides/", "/pricing/"];
+  const routes = ["/", "/batch-watermark-remover/", "/compare/", "/guides/", "/pricing/"];
   for (const viewport of [
     { width: 1440, height: 900 },
     { width: 1280, height: 800 },

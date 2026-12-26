@@ -1,6 +1,6 @@
 {
-  "title": "Batch Watermark Remover | Free Local ZIP Export",
-  "description": "Remove a repeated watermark from up to 12 images in your browser. Reuse one editable selection, review the changes and download a ZIP without signing up.",
+  "title": "Batch Watermark Remover Online | Free 12-Photo ZIP Tool",
+  "description": "Remove repeated watermarks or date stamps from up to 12 photos free in your browser. Reuse one mask, check every crop & export a full-size ZIP—no sign-up.",
   "h1": "Remove watermarks from multiple photos",
   "heroText": "One selection can clean a series of up to 12 photos locally. Start with a matching set and finish with a full-size ZIP.",
   "ctas": [],
@@ -53,26 +53,72 @@
   ],
   "schema": {
     "@context": "https://schema.org",
-    "@type": "Article",
-    "headline": "Remove watermarks from multiple photos",
-    "url": "https://watermarkremovernow.com/batch-watermark-remover/",
-    "mainEntityOfPage": "https://watermarkremovernow.com/batch-watermark-remover/",
-    "description": "Remove a repeated watermark from up to 12 images in your browser. Reuse one editable selection, review the changes and download a ZIP without signing up.",
-    "author": {
-      "@type": "Organization",
-      "@id": "https://watermarkremovernow.com/#organization",
-      "name": "WatermarkRemoverNow",
-      "url": "https://watermarkremovernow.com/"
-    },
-    "publisher": {
-      "@type": "Organization",
-      "@id": "https://watermarkremovernow.com/#organization",
-      "name": "WatermarkRemoverNow",
-      "url": "https://watermarkremovernow.com/"
-    },
-    "image": "https://watermarkremovernow.com/samples/van.webp",
-    "inLanguage": "en",
-    "dateModified": "2026-12-12"
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": "https://watermarkremovernow.com/batch-watermark-remover/#article",
+        "headline": "Remove watermarks from multiple photos",
+        "url": "https://watermarkremovernow.com/batch-watermark-remover/",
+        "mainEntityOfPage": "https://watermarkremovernow.com/batch-watermark-remover/",
+        "description": "Remove repeated watermarks or date stamps from up to 12 photos free in your browser. Reuse one mask, check every crop & export a full-size ZIP—no sign-up.",
+        "author": {
+          "@type": "Organization",
+          "@id": "https://watermarkremovernow.com/#organization",
+          "name": "WatermarkRemoverNow",
+          "url": "https://watermarkremovernow.com/"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://watermarkremovernow.com/#organization",
+          "name": "WatermarkRemoverNow",
+          "url": "https://watermarkremovernow.com/"
+        },
+        "image": "https://watermarkremovernow.com/samples/van.webp",
+        "inLanguage": "en",
+        "datePublished": "2026-12-12",
+        "dateModified": "2026-12-26"
+      },
+      {
+        "@type": "HowTo",
+        "@id": "https://watermarkremovernow.com/batch-watermark-remover/#howto",
+        "name": "How to batch remove watermarks from up to 12 photos locally",
+        "description": "Clean a repeated watermark or camera date across matching photos in your browser and export an original-size ZIP archive without signing up.",
+        "totalTime": "PT2M",
+        "dateModified": "2026-12-26",
+        "tool": [
+          {
+            "@type": "HowToTool",
+            "name": "WatermarkRemoverNow batch editor"
+          }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Group photos with matching aspect ratios",
+            "text": "Select up to 12 matching photos in free mode (or up to 100 in Pro), keeping wide and tight crops separated."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Mark the first photo and click Apply to batch",
+            "text": "Create a tight mask on the first image, then use Copy selection for identical stamps or Find per photo for shifting corner dates."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Audit previews and flagged repairs",
+            "text": "Enlarge orange preview thumbnails, uncheck exceptions for Edit selection, and check flagged results with Check edges and Check texture."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "Download a full-size ZIP archive",
+            "text": "Click Download ZIP to save original-resolution repaired copies locally without modifying your source files."
+          }
+        ]
+      }
+    ]
   },
   "hero": {
     "src": "/share-batch.jpg",

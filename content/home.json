@@ -1,6 +1,6 @@
 {
-  "title": "Free Watermark Remover for Photos | WatermarkRemoverNow",
-  "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
+  "title": "Free AI Watermark Remover Online | WatermarkRemoverNow",
+  "description": "Remove text, logos & date stamps locally in seconds with auto-detection. 100% private, no upload or sign-up, full-size PNG/JPG & 12-photo free batch ZIP.",
   "h1": "Free Watermark Remover",
   "heroText": "Remove text, logos and dates on your device. Download at the original size for free.",
   "ctas": [],
@@ -76,35 +76,103 @@
   ],
   "schema": {
     "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "@id": "https://watermarkremovernow.com/#editor",
-    "name": "WatermarkRemoverNow",
-    "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
-    "url": "https://watermarkremovernow.com/",
-    "inLanguage": "en",
-    "applicationCategory": "MultimediaApplication",
-    "operatingSystem": "Any",
-    "browserRequirements": "JavaScript, HTML Canvas and a current browser",
-    "isAccessibleForFree": true,
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    },
-    "featureList": [
-      "Local brush and rectangle repair",
-      "Local suggestions for high-contrast corner text",
-      "Trace high-contrast lettering inside a rectangle",
-      "Original-size PNG and JPEG downloads",
-      "WebP export in compatible browsers",
-      "Reusable selections and batch ZIP export",
-      "Changed pixel map",
-      "Local edge inspection and reversible touch-ups",
-      "Free full-size downloads without an account or daily quota"
-    ],
-    "publisher": {
-      "@id": "https://watermarkremovernow.com/#organization"
-    },
-    "image": "https://watermarkremovernow.com/share.jpg"
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "@id": "https://watermarkremovernow.com/#editor",
+        "name": "WatermarkRemoverNow",
+        "description": "Remove text, logos & date stamps locally in seconds with auto-detection. 100% private, no upload or sign-up, full-size PNG/JPG & 12-photo free batch ZIP.",
+        "url": "https://watermarkremovernow.com/",
+        "inLanguage": "en",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "JavaScript, WebAssembly, HTML5 Canvas and a modern browser",
+        "isAccessibleForFree": true,
+        "dateModified": "2026-12-26",
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Free Local Photo & 12-Photo Batch Editor",
+            "price": "0",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock",
+            "url": "https://watermarkremovernow.com/"
+          },
+          {
+            "@type": "Offer",
+            "name": "Pro 7-day One-Time Pass (100-photo queues & batch logo swap)",
+            "price": "4.99",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock",
+            "url": "https://watermarkremovernow.com/pricing/"
+          },
+          {
+            "@type": "Offer",
+            "name": "Pro 30-day One-Time Pass (100-photo queues & batch logo swap)",
+            "price": "9.99",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock",
+            "url": "https://watermarkremovernow.com/pricing/"
+          },
+          {
+            "@type": "Offer",
+            "name": "Pro 365-day One-Time Pass (100-photo queues & batch logo swap)",
+            "price": "59.99",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/InStock",
+            "url": "https://watermarkremovernow.com/pricing/"
+          }
+        ],
+        "featureList": [
+          "100% in-browser WebAssembly & HTML5 Canvas watermark removal with zero photo uploads",
+          "Automatic local watermark detection plus Find corner text and Trace text in box",
+          "Precision manual Brush, Rectangle, and Eraser mask controls",
+          "Free original-size PNG, JPEG, and WebP downloads up to 32 MB, 16 MP, and 8,192 px",
+          "Free local batch watermark removal for up to 12 photos per ZIP with no sign-up",
+          "Pro one-time passes unlocking 100-photo queues, folder import, named templates, and batch own-brand logo replacement",
+          "Changed Pixel Map proving zero outside-mask pixel changes prior to lossy save",
+          "Local 100% zoom inspection with reversible Check edges and Check texture touch-ups",
+          "Google cross-device Pro pass sync with non-renewing one-time passes"
+        ],
+        "publisher": {
+          "@id": "https://watermarkremovernow.com/#organization"
+        },
+        "image": "https://watermarkremovernow.com/share.jpg"
+      },
+      {
+        "@type": "HowTo",
+        "@id": "https://watermarkremovernow.com/#howto",
+        "name": "How to remove a watermark from a photo locally for free",
+        "description": "Remove text, logos, or date stamps from owned photos inside your browser in three steps with full-resolution output and zero uploads.",
+        "totalTime": "PT1M",
+        "dateModified": "2026-12-26",
+        "tool": [
+          {
+            "@type": "HowToTool",
+            "name": "WatermarkRemoverNow browser editor"
+          }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Open a photo",
+            "text": "Choose, drop, or paste a JPG, PNG, WebP, or supported still AVIF photo up to 32 MB and 16 megapixels. Only edit images and marks you have permission to change."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Mark the area",
+            "text": "Use automatic local detection, Find corner text, Brush, or box a line of text and click Trace text in box. Use the Eraser to protect nearby edges and details."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Review and save",
+            "text": "Click Remove, inspect the repaired area up close with Compare and the Changed Pixel Map, and download an original-size copy for free."
+          }
+        ]
+      }
+    ]
   }
 }

@@ -11,5 +11,21 @@
     { "question": "Does Pro change file or device limits?", "answer": "Both plans use the same file limits. Use JPG, PNG, WebP or still AVIF in compatible browsers. Each photo can be up to 32 MB, 16 megapixels and 8,192 pixels on its longest side. On devices with less memory, work in smaller groups." },
     { "question": "How do I use Pro on another device?", "answer": "Sign in with the same Google account in the top navigation bar and your remaining Pro days sync automatically. If you bought an earlier pass without Google, use the Restore with receipt email link at the bottom of the pricing page. Photos, logos and editing work stay on the device where you worked on them." },
     { "question": "What happens when the pass ends?", "answer": "Passes never auto-renew. When your pass ends, you can continue editing and exporting with Free. Keep any ZIPs you downloaded. Saved Pro projects remain in the same browser, where you can resume them with a new pass." }
-  ]
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://watermarkremovernow.com/pricing/#webpage",
+    "name": "Pricing | WatermarkRemoverNow Free and Pro",
+    "url": "https://watermarkremovernow.com/pricing/",
+    "description": "Compare free 12-photo batches with one-time 7-, 30- and 365-day Pro passes from $4.99 USD ($5.00/mo on the 365-day pass). Export at original size on all plans.",
+    "inLanguage": "en",
+    "dateModified": "2026-12-26",
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://watermarkremovernow.com/#organization",
+      "name": "WatermarkRemoverNow",
+      "url": "https://watermarkremovernow.com/"
+    }
+  }
 }

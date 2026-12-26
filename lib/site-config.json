@@ -1,6 +1,6 @@
 {
   "title": "WatermarkRemoverNow",
-  "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
+  "description": "Remove text, logos & date stamps locally in seconds with auto-detection. 100% private, no upload or sign-up, full-size PNG/JPG & 12-photo free batch ZIP.",
   "brandName": "WatermarkRemoverNow",
   "domain": "watermarkremovernow.com",
   "analyticsTags": {
@@ -12,8 +12,8 @@
     {
       "path": "/",
       "contentKey": "home",
-      "title": "Free Watermark Remover for Photos | WatermarkRemoverNow",
-      "description": "Remove text, logos and date stamps on your device. Free original-size downloads, no uploads or sign-up. Review up to 12 photos and save a ZIP.",
+      "title": "Free AI Watermark Remover Online | WatermarkRemoverNow",
+      "description": "Remove text, logos & date stamps locally in seconds with auto-detection. 100% private, no upload or sign-up, full-size PNG/JPG & 12-photo free batch ZIP.",
       "index": true,
       "canonical": "/",
       "navLabel": "Photo editor",
@@ -22,13 +22,13 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-22"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/batch-watermark-remover/",
       "contentKey": "batch",
-      "title": "Batch Watermark Remover | Free Local ZIP Export",
-      "description": "Remove a repeated watermark from up to 12 images in your browser. Reuse one editable selection, review the changes and download a ZIP without signing up.",
+      "title": "Batch Watermark Remover Online | Free 12-Photo ZIP Tool",
+      "description": "Remove repeated watermarks or date stamps from up to 12 photos free in your browser. Reuse one mask, check every crop & export a full-size ZIP—no sign-up.",
       "index": true,
       "canonical": "/batch-watermark-remover/",
       "navLabel": "Batch editor",
@@ -37,7 +37,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-22"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/remove-date-stamp/",
@@ -52,7 +52,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-22"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/repair-lab/",
@@ -67,7 +67,22 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-22"
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/compare/",
+      "contentKey": "compare",
+      "title": "WatermarkRemoverNow vs WatermarkRemover.io, HitPaw & Fotor",
+      "description": "Compare WatermarkRemoverNow vs WatermarkRemover.io, HitPaw, Fotor, and Photoshop on local privacy, free 12-photo batch ZIPs, full resolution, and pricing.",
+      "index": true,
+      "canonical": "/compare/",
+      "navLabel": "Compare removers",
+      "role": "guide",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "coverageMode": "direct_screen",
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/guides/",
@@ -82,7 +97,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-24"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/guides/remove-text-and-logo-watermarks-without-blurring-texture/",
@@ -97,7 +112,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-24"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/guides/batch-watermark-cleanup-and-logo-replacement-workflow/",
@@ -112,7 +127,37 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-24"
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/",
+      "contentKey": "guide-ecommerce-batch",
+      "title": "E-Commerce Product Photo Batch Watermark Cleanup Guide",
+      "description": "Batch-clean sample text, old store stamps, and date labels from owned e-commerce product photos locally without quality loss. Includes parameter checklist.",
+      "index": true,
+      "canonical": "/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/",
+      "navLabel": "E-commerce batch guide",
+      "role": "guide",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "coverageMode": "direct_screen",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/guides/clean-proof-watermarks-before-client-photo-delivery/",
+      "contentKey": "guide-client-delivery",
+      "title": "Clean Proof Watermarks Before Client Delivery | Guide",
+      "description": "Workflow for photographers and designers to remove draft proof stamps from owned photos, verify 100% texture edges, and export full-size files locally.",
+      "index": true,
+      "canonical": "/guides/clean-proof-watermarks-before-client-photo-delivery/",
+      "navLabel": "Client delivery guide",
+      "role": "guide",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "coverageMode": "direct_screen",
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/spot-the-stamp/",
@@ -142,7 +187,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-22"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/about/",
@@ -157,7 +202,7 @@
       "indexPolicy": "index",
       "publicExposure": true,
       "coverageMode": "direct_screen",
-      "lastModified": "2026-12-12"
+      "lastModified": "2026-12-26"
     },
     {
       "path": "/privacy/",
@@ -440,6 +485,10 @@
         {
           "label": "Batch editor",
           "href": "/batch-watermark-remover/"
+        },
+        {
+          "label": "Compare removers",
+          "href": "/compare/"
         },
         {
           "label": "Guides",

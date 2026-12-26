@@ -42,7 +42,9 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
   const fullScreen = route.path === "/" || route.path === "/spot-the-stamp/" || route.path === "/pricing/";
   const guide = /^\/(batch-watermark-remover|remove-date-stamp|repair-lab)\/$/.test(route.path);
   const isLab = route.path === "/repair-lab/";
+  const isCompare = route.path === "/compare/";
   const isGuidesDoc = route.path === "/guides/" || route.path.startsWith("/guides/");
+  const isRichDoc = isGuidesDoc || isCompare;
   const isGuideArticle = route.path.startsWith("/guides/") && route.path !== "/guides/";
   const interactive = guide && !isLab;
   return (
@@ -59,13 +61,13 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                 "wrap document" +
                 (guide ? " guide" : "") +
                 (isLab ? " is-lab" : "") +
-                (isGuidesDoc ? " is-guide-doc" : "") +
+                (isRichDoc ? " is-guide-doc" : "") +
                 (interactive ? " instructions" : "")
               }
             >
               {!interactive && (
                 <>
-                  {isGuidesDoc ? (
+                  {isRichDoc ? (
                     <nav className="doc-breadcrumb" aria-label="Breadcrumb">
                       <ol>
                         <li>
@@ -79,7 +81,7 @@ export function Frame({ route, config, content, children }: NativeRouteProps & {
                             <li aria-current="page">{route.navLabel}</li>
                           </>
                         ) : (
-                          <li aria-current="page">Guides</li>
+                          <li aria-current="page">{route.navLabel || "Guides"}</li>
                         )}
                       </ol>
                     </nav>

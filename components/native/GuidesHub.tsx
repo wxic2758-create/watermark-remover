@@ -20,6 +20,22 @@ const featuredGuides = [
     meta: "Free & Pro specs · ZIP + logo guide",
   },
   {
+    href: "/guides/ecommerce-product-photo-batch-watermark-cleanup-checklist/",
+    tag: "E-commerce SKUs",
+    title: "E-commerce product photo batch watermark cleanup checklist",
+    summary:
+      "Lossless batch parameter checklist for removing outdated store stamps, supplier sample text, and date labels from owned catalog photos without softening edges.",
+    meta: "SKU checklist · Lossless PNG ZIP",
+  },
+  {
+    href: "/guides/clean-proof-watermarks-before-client-photo-delivery/",
+    tag: "Studio delivery",
+    title: "Cleaning draft proof watermarks before client photo delivery",
+    summary:
+      "NDA-safe local browser workflow for photographers and designers to clean own proof exports, audit 100% texture edges, and export full-resolution deliverables.",
+    meta: "Zero-upload NDA · Up to 16 MP",
+  },
+  {
     href: "/batch-watermark-remover/",
     tag: "Interactive tool guide",
     title: "Batch watermark remover (up to 12 photos free)",

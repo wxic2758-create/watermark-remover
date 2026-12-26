@@ -117,6 +117,7 @@ export function SiteFooter() {
             <a href="/#editor">Photo Editor</a>
             <a href="/#how-it-works">{t.how}</a>
             <a href="/batch-watermark-remover/">Batch Editor</a>
+            <a href="/compare/">Compare removers</a>
             <a href="/guides/">Guides</a>
             <a href="/remove-date-stamp/">Remove a date stamp</a>
             <a href="/repair-lab/">
